@@ -1,33 +1,33 @@
 # frame_cost
 
-How long `Strip::render()` takes over a 60-pixel strip, in CPU cycles, on a real board. It is a Zephyr application that runs six scenarios once at boot and prints a table. No strip is driven: the buffer is written and never sent, because the transfer is the driver's cost, not the library's.
+Measures how many CPU cycles `Strip::render()` takes for a strip of 60 pixels, on a real board. It needs no strip: the buffer is drawn and never sent, because sending it is the driver's cost and not the library's.
 
 ```sh
 tools/frame_cost/frame_cost.sh                     # on the Nucleo-H753ZI, in RGB and in RGBW
 tools/frame_cost/frame_cost.sh -b nucleo_f072rb    # on another board
 ```
 
-The script builds both images, flashes each and reads its table from the console. It wants one ST-LINK attached and nothing else reading the console. [`reports/`](../../reports/) holds one report per release, to compare a change against, and the script says how to write one.
+The script builds both images, flashes each and reads its table from the console. Attach only one ST-LINK, and close anything else that reads the console. The comment at the top of [`frame_cost.sh`](frame_cost.sh) says how to write a report.
 
-To run a single image by hand, `scripts/sample-build.sh frame_cost`, `scripts/sample-flash.sh frame_cost` and `scripts/console.sh` take it as they take a sample.
+[`reports/`](../../reports/) holds one report for each release, to compare a change against. The figures depend on the compiler and the board as much as on the library, so each table names both.
+
+To run a single image by hand, pass `frame_cost` to `scripts/sample-build.sh` and `scripts/sample-flash.sh` as if it were a sample, and read the table with `scripts/console.sh`.
 
 ## The scenarios
 
 | Scenario | What every pixel does |
 | --- | --- |
-| hold | Sits on a hold step: one step test, no blend. The floor. |
-| fade | Blends partway through one linear fade, every pixel at the same point. |
-| comet | A head running down the strip, with a 16 ms stagger: a few pixels fading, the rest at the end of the loop. |
-| rainbow | Six linear fades spread across the whole strip, so every pixel is mid-fade, on every step. |
-| longest | Every pixel in the last of eight eased fades, so the step walk is long and the blend is the most expensive one. |
-| overlay | The rainbow with the comet painted over it: two segments over every pixel, so every pixel is painted twice. |
+| hold | Shows a hold, with nothing to blend. This is the least a frame can cost. |
+| fade | Blends in one linear fade, all pixels at the same point. |
+| comet | Shows a comet, with a `pixel_delay` of 16 ms. At the moment measured, 53 pixels fade and 7 hold. |
+| rainbow | Blends in one of six linear fades that are spread across the strip. |
+| longest | Blends in the last of eight eased fades, so the lookup passes seven steps before it finds the right one. |
+| overlay | Is drawn twice: the rainbow, and the comet over it. |
 
-## How it measures
+## How it is measured
 
-Each scenario renders one fixed instant 101 times, with interrupts locked around each call, and the cost of reading the counter is subtracted. The first call is reported on its own. Of the other hundred, the least and the most are reported, and the time in microseconds is the least.
+Each scenario draws the same moment 101 times, with interrupts locked. The first call is reported on its own, because the caches may be cold. For the other hundred, the table has the least and the most, and the microseconds are for the least. The cost of reading the counter is subtracted.
 
-The cycles are the core's own, so every flash wait state and cache miss is in them. Zephyr's timing API counts them with the DWT unit where the core has one, as a Cortex-M7 does, and with SysTick where it does not, as on a Cortex-M0. Counted both ways on the H753, the figures agree to within 1%.
+The image is built at `-Os` with the caches on, as an application would be, and the cycles include flash wait states and cache misses. They come from the core's own cycle counter, or from SysTick on a core without one, such as a Cortex-M0. The two agree to within 1%.
 
-The image is built at Zephyr's default `-Os`, with the caches on where there are any, as an application would be. So the figures depend on the compiler and the board as much as on the library, and each table names both.
-
-A scenario that a change makes slower is worth a look, but keep it in proportion: at 60 frames a second, 1% of the CPU is 80,000 cycles a frame on the Cortex-M7 at 480 MHz, and 8,000 on the Cortex-M0 at 48 MHz.
+To judge a difference, compare it with the time there is. At 60 frames a second, 1% of the CPU is 80,000 cycles a frame on the Cortex-M7 at 480 MHz, and 8,000 on the Cortex-M0 at 48 MHz.
