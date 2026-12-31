@@ -24,7 +24,7 @@ The image is built at Zephyr's default `-Os`, with the instruction and data cach
 | fade | Blends partway through one linear fade, every pixel at the same point. |
 | comet | A head running down the strip, with a 16 ms stagger: a few pixels fading, the rest at the end of the loop. |
 | rainbow | Six linear fades spread across the whole strip, so every pixel is mid-fade, on every step. |
-| longest | Every pixel in the last of `STRIPSEQ_MAX_STEPS` eased fades, so the step walk is as long as the build allows and the blend is the most expensive one. |
+| longest | Every pixel in the last of eight eased fades, so the step walk is long and the blend is the most expensive one. |
 | overlay | The rainbow with the comet painted over it: two segments over every pixel, so every pixel is painted twice. |
 
 The RGB build is faster than the RGBW build in every scenario: by 7 to 10% in most, but by only 3% in longest, where every pixel walks all eight steps. `Sequence::at` finds the current step by indexing the steps in turn. An RGBW step is 16 bytes, so each index is a shift folded into the load. An RGB step is 12 bytes, so each one costs a multiply that the load then waits for, and the more steps a pixel walks, the more of the missing channel's saving the multiplies take back.

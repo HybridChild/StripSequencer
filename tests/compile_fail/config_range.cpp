@@ -1,5 +1,5 @@
 /* Probe for stripseq_check_config_range() in cmake/stripseq_compile_fail.cmake:
- * one translation unit, compiled once per case with one capacity defined on
+ * one translation unit, compiled once per case with the capacity defined on
  * the command line. config.h must refuse a value outside 1..255 and accept
  * both ends of the range.
  *

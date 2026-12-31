@@ -50,8 +50,8 @@ uint32_t remainder(uint64_t n, uint32_t d) {
 
 }  // namespace
 
-void Sequencer::load(const Sequence& s) {
-    sequence_ = &s;
+void Sequencer::load(Sequence s) {
+    sequence_ = s;
     anchor_ms_ = 0;
     playing_ = false;
 }
@@ -77,7 +77,7 @@ void Sequencer::seek(int32_t playhead_ms) {
 
 bool Sequencer::playing() const { return playing_; }
 
-const Sequence& Sequencer::sequence() const { return *sequence_; }
+Sequence Sequencer::sequence() const { return sequence_; }
 
 int64_t Sequencer::position(int64_t now_ms) const {
     return playing_ ? now_ms - anchor_ms_ : anchor_ms_;
@@ -86,7 +86,7 @@ int64_t Sequencer::position(int64_t now_ms) const {
 int32_t Sequencer::playhead(int64_t now_ms) const {
     const int64_t p = position(now_ms);
 
-    if (sequence_->total_duration_ms() == hold_forever) {
+    if (sequence_.total_duration_ms() == hold_forever) {
         /* Endless: at() reads modulo the loop anyway, so this is exact. An
          * empty sequence has a loop of zero and nothing to wrap by, and at()
          * answers black whatever it is asked.
@@ -95,7 +95,7 @@ int32_t Sequencer::playhead(int64_t now_ms) const {
          * folded back up by hand, because in C++ `p % loop` takes the sign of
          * p. Negated in uint64_t, so INT64_MIN is no special case. The builder
          * holds the loop to 2^29 ms, inside what remainder() can divide by. */
-        const uint32_t loop = sequence_->loop_duration_ms();
+        const uint32_t loop = sequence_.loop_duration_ms();
         if (loop == 0)
             return 0;
         const uint64_t magnitude = p < 0 ? 0 - static_cast<uint64_t>(p) : static_cast<uint64_t>(p);

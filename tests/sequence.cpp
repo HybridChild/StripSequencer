@@ -6,9 +6,8 @@
  * finite one, and the hold each case reports. The cases below are grouped by
  * those, then by what the builder accepts and refuses.
  *
- * Nothing here assumes STRIPSEQ_MAX_STEPS is 8: the tight variant builds with
- * 6, and no sequence below has more steps than that unless it is counting up
- * to the capacity on purpose.
+ * Every builder below has room for exactly the steps it is given, unless the
+ * case is about the capacity itself.
  */
 
 #include <doctest/doctest.h>
@@ -24,14 +23,16 @@ using namespace stripseq;
 
 namespace {
 
-Sequence built(const SequenceBuilder& b) {
-    Sequence s;
+template <uint8_t N>
+SequenceBuf<N> built(const SequenceBuilder<N>& b) {
+    SequenceBuf<N> s;
     REQUIRE(b.build(s) == Error::None);
     return s;
 }
 
-Error error_of(const SequenceBuilder& b) {
-    Sequence s;
+template <uint8_t N>
+Error error_of(const SequenceBuilder<N>& b) {
+    SequenceBuf<N> s;
     return b.build(s);
 }
 
@@ -46,14 +47,57 @@ constexpr Color red_only = Color::rgb(65535, 0, 0);
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("an empty sequence is black, forever, at every playhead") {
-    const Sequence s;
-    for (int32_t p : {INT32_MIN, -1, 0, 1, INT32_MAX}) {
-        CAPTURE(p);
-        CHECK(s.at(p).color == colors::black);
-        CHECK(s.at(p).hold_ms == hold_forever);
+    /* One that refers to nothing, and storage nothing was built into. */
+    const SequenceBuf<2> unbuilt;
+    for (const Sequence s : {Sequence{}, Sequence(unbuilt)}) {
+        for (int32_t p : {INT32_MIN, -1, 0, 1, INT32_MAX}) {
+            CAPTURE(p);
+            CHECK(s.at(p).color == colors::black);
+            CHECK(s.at(p).hold_ms == hold_forever);
+        }
+        CHECK(s.loop_duration_ms() == 0);
+        CHECK(s.total_duration_ms() == hold_forever);   /* endless, by default */
     }
-    CHECK(s.loop_duration_ms() == 0);
-    CHECK(s.total_duration_ms() == hold_forever);   /* endless, by default */
+}
+
+/* ------------------------------------------------------------------------ */
+/* The storage, and the reference to it                                      */
+/* ------------------------------------------------------------------------ */
+
+/* A sequence takes the room its own steps need and no more: twenty bytes, or
+ * twenty-four with the white channel, and its steps. The same on a 32-bit
+ * target, since nothing in it is a pointer. */
+static_assert(sizeof(SequenceBuf<2>) == (STRIPSEQ_WHITE_CHANNEL ? 56 : 44));
+static_assert(sizeof(SequenceBuf<3>) - sizeof(SequenceBuf<2>) == sizeof(Step));
+
+/* A Sequence only refers to its storage, so one made from a temporary would
+ * dangle at the end of the statement that made it. */
+template <typename T>
+concept makes_a_sequence = requires(T t) { Sequence(static_cast<T>(t)); };
+static_assert(makes_a_sequence<const SequenceBuf<2>&>);
+static_assert(makes_a_sequence<SequenceBuf<2>&>);
+static_assert(!makes_a_sequence<SequenceBuf<2>>, "a temporary must not compile");
+static_assert(!makes_a_sequence<const SequenceBuf<2>&&>);
+
+TEST_CASE("unused capacity changes nothing a sequence shows") {
+    const auto exact = built(SequenceBuilder<2>{}.fade_to(colors::red, 300).hold(colors::blue, 200));
+    const auto roomy = built(SequenceBuilder<9>{}.fade_to(colors::red, 300).hold(colors::blue, 200));
+    for (int32_t p = -1000; p <= 1000; ++p) {
+        CAPTURE(p);
+        CHECK(roomy.at(p).color == exact.at(p).color);
+        CHECK(roomy.at(p).hold_ms == exact.at(p).hold_ms);
+    }
+}
+
+TEST_CASE("a Sequence shows what is rebuilt into its storage, and a copy of it does too") {
+    auto storage = built(SequenceBuilder<1>{}.hold(colors::red, 1000));
+    const Sequence s = storage;
+    const Sequence copy = s;
+    REQUIRE(SequenceBuilder<1>{}.hold(colors::blue, 700).build(storage) == Error::None);
+    for (const Sequence& each : {s, copy}) {
+        CHECK(each.at(0).color == colors::blue);
+        CHECK(each.loop_duration_ms() == 700);
+    }
 }
 
 /* ------------------------------------------------------------------------ */
@@ -61,18 +105,19 @@ TEST_CASE("an empty sequence is black, forever, at every playhead") {
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("loop and total durations") {
-    const SequenceBuilder steps = SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 300);
+    const auto steps = SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 300);
 
-    const Sequence endless = built(steps);
-    CHECK(endless.loop_duration_ms() == 800);
-    CHECK(endless.total_duration_ms() == hold_forever);
+    const auto endless = built(steps);
+    CHECK(Sequence(endless).loop_duration_ms() == 800);
+    CHECK(Sequence(endless).total_duration_ms() == hold_forever);
 
-    const Sequence thrice = built(SequenceBuilder{steps}.repeat(3));
-    CHECK(thrice.loop_duration_ms() == 800);
-    CHECK(thrice.total_duration_ms() == 2400);
+    const auto thrice = built(SequenceBuilder{steps}.repeat(3));
+    CHECK(Sequence(thrice).loop_duration_ms() == 800);
+    CHECK(Sequence(thrice).total_duration_ms() == 2400);
 
     /* endless() after repeat() is the last word, not an error. */
-    CHECK(built(SequenceBuilder{steps}.repeat(3).endless()).total_duration_ms() == hold_forever);
+    const auto undone = built(SequenceBuilder{steps}.repeat(3).endless());
+    CHECK(Sequence(undone).total_duration_ms() == hold_forever);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -80,7 +125,7 @@ TEST_CASE("loop and total durations") {
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("endless steps: color and hold inside each step, and at its boundaries") {
-    const Sequence s = built(SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500));
+    const auto s = built(SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500));
 
     CHECK(s.at(0).color == colors::red);
     CHECK(s.at(0).hold_ms == 500);       /* a step holds to its own end */
@@ -94,7 +139,7 @@ TEST_CASE("endless steps: color and hold inside each step, and at its boundaries
 }
 
 TEST_CASE("endless: a negative playhead wraps rather than falling off, however far") {
-    const Sequence s = built(SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500));
+    const auto s = built(SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500));
 
     CHECK(s.at(-1).color == colors::black);     /* 999 */
     CHECK(s.at(-1).hold_ms == 1);
@@ -119,11 +164,11 @@ TEST_CASE("endless: a negative playhead wraps rather than falling off, however f
 TEST_CASE("endless: shifting a playhead by whole loops changes nothing") {
     /* The property that lets the sequencer narrow an endless playhead modulo
      * the loop. */
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<3>{}
                                  .hold(colors::red, 70)
                                  .fade_to(colors::blue, 130)
                                  .fade_to(colors::green, 300, Transition::EaseInOut));
-    const int32_t loop = static_cast<int32_t>(s.loop_duration_ms());
+    const int32_t loop = static_cast<int32_t>(Sequence(s).loop_duration_ms());
     REQUIRE(loop == 500);
 
     for (int32_t p = 0; p < loop; ++p) {
@@ -137,8 +182,8 @@ TEST_CASE("endless: shifting a playhead by whole loops changes nothing") {
 }
 
 TEST_CASE("endless: the first step fades from the last step's color") {
-    const Sequence s =
-        built(SequenceBuilder{}.fade_to(red_only, 1000).fade_to(colors::black, 1000));
+    const auto s =
+        built(SequenceBuilder<2>{}.fade_to(red_only, 1000).fade_to(colors::black, 1000));
 
     CHECK(s.at(0).color == colors::black);      /* from black, the last step */
     CHECK(s.at(0).hold_ms == 0);                /* mid-fade asks for frame rate */
@@ -152,7 +197,7 @@ TEST_CASE("endless: the first step fades from the last step's color") {
 TEST_CASE("a zero-length step is never shown, but it is what the next step fades from") {
     /* Endless, with the instant step last: every pass jumps to red at the
      * loop's end and fades from there. */
-    const Sequence s = built(SequenceBuilder{}.fade_to(colors::blue, 100).hold(red_only, 0));
+    const auto s = built(SequenceBuilder<2>{}.fade_to(colors::blue, 100).hold(red_only, 0));
 
     CHECK(s.at(0).color == red_only);
     CHECK(s.at(50).color.r == 32768);
@@ -160,7 +205,7 @@ TEST_CASE("a zero-length step is never shown, but it is what the next step fades
     CHECK(s.at(99).color.b > 64000);
 
     /* The same in the middle of a loop. */
-    const Sequence mid = built(SequenceBuilder{}
+    const auto mid = built(SequenceBuilder<3>{}
                                    .hold(colors::green, 100)
                                    .hold(red_only, 0)
                                    .fade_to(colors::black, 100));
@@ -175,7 +220,7 @@ TEST_CASE("a zero-length step is never shown, but it is what the next step fades
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("finite: the wipe, before, during and after") {
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<1>{}
                                  .start_color(colors::black)
                                  .fade_to(colors::green, 200)
                                  .landing_color(colors::green)
@@ -203,7 +248,7 @@ TEST_CASE("finite: the wipe, before, during and after") {
 }
 
 TEST_CASE("finite: start and landing colors are their own, not the steps'") {
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<1>{}
                                  .start_color(colors::blue)
                                  .hold(colors::red, 100)
                                  .landing_color(colors::green)
@@ -217,39 +262,39 @@ TEST_CASE("finite: start and landing colors are their own, not the steps'") {
 }
 
 TEST_CASE("finite: unset start and landing colors are black before, the last step after") {
-    const SequenceBuilder fade =
-        SequenceBuilder{}.fade_to(colors::red, 100).fade_to(colors::green, 100);
+    const auto fade =
+        SequenceBuilder<2>{}.fade_to(colors::red, 100).fade_to(colors::green, 100);
 
-    const Sequence neither = built(SequenceBuilder{fade}.repeat(1));
+    const auto neither = built(SequenceBuilder{fade}.repeat(1));
     CHECK(neither.at(-5).color == colors::black);
     CHECK(neither.at(-5).hold_ms == 5);
     CHECK(neither.at(0).color == colors::black);     /* and the first fade starts there */
     CHECK(neither.at(200).color == colors::green);
     CHECK(neither.at(200).hold_ms == hold_forever);
 
-    const Sequence start_only = built(SequenceBuilder{fade}.start_color(colors::blue).repeat(1));
+    const auto start_only = built(SequenceBuilder{fade}.start_color(colors::blue).repeat(1));
     CHECK(start_only.at(-5).color == colors::blue);
     CHECK(start_only.at(200).color == colors::green);
 
-    const Sequence landing_only =
+    const auto landing_only =
         built(SequenceBuilder{fade}.landing_color(colors::blue).repeat(1));
     CHECK(landing_only.at(-5).color == colors::black);
     CHECK(landing_only.at(200).color == colors::blue);
 
     /* Black is a real choice, not "unset": setting it explicitly must not be
      * mistaken for leaving the default. */
-    const Sequence black_landing =
+    const auto black_landing =
         built(SequenceBuilder{fade}.landing_color(colors::black).repeat(1));
     CHECK(black_landing.at(200).color == colors::black);
 }
 
 TEST_CASE("finite with repeats: only the first pass starts from start_color") {
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<2>{}
                                  .start_color(colors::green)
                                  .fade_to(red_only, 100)
                                  .fade_to(colors::black, 100)
                                  .repeat(2));
-    REQUIRE(s.total_duration_ms() == 400);
+    REQUIRE(Sequence(s).total_duration_ms() == 400);
 
     CHECK(s.at(0).color == colors::green);   /* pass 1, from start_color */
     CHECK(s.at(50).color.g == 32768);
@@ -262,7 +307,7 @@ TEST_CASE("finite with repeats: only the first pass starts from start_color") {
 }
 
 TEST_CASE("finite: the alert flashes three times and lands") {
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<2>{}
                                  .hold(colors::red, 120)
                                  .hold(colors::black, 120)
                                  .repeat(3));
@@ -329,7 +374,7 @@ TEST_CASE("ease() is the curve at() applies") {
     for (Transition kind : {Transition::Linear, Transition::EaseIn,
                             Transition::EaseOut, Transition::EaseInOut}) {
         CAPTURE(static_cast<int>(kind));
-        const Sequence s = built(SequenceBuilder{}.fade_to(red_only, 65535, kind).repeat(1));
+        const auto s = built(SequenceBuilder<1>{}.fade_to(red_only, 65535, kind).repeat(1));
         bool same = true;
         for (int32_t p = 0; p < 65535; ++p)
             same = same && s.at(p).color.r == ease(kind, static_cast<uint16_t>(p));
@@ -349,7 +394,7 @@ TEST_CASE("a fade longer than a minute stays monotonic and reaches its target") 
     /* Past 65536 ms the fade's progress is computed on shifted values, so it
      * is checked separately from the exhaustive case above. */
     const uint32_t ms = 1'000'000;
-    const Sequence s = built(SequenceBuilder{}.fade_to(red_only, ms).repeat(1));
+    const auto s = built(SequenceBuilder<1>{}.fade_to(red_only, ms).repeat(1));
 
     uint16_t prev = 0;
     bool monotonic = true;
@@ -369,39 +414,51 @@ TEST_CASE("a fade longer than a minute stays monotonic and reaches its target") 
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("NoSteps") {
-    CHECK(error_of(SequenceBuilder{}) == Error::NoSteps);
-    CHECK(error_of(SequenceBuilder{}.repeat(2)) == Error::NoSteps);
+    CHECK(error_of(SequenceBuilder<1>{}) == Error::NoSteps);
+    CHECK(error_of(SequenceBuilder<1>{}.repeat(2)) == Error::NoSteps);
 }
 
-TEST_CASE("TooManySteps, counted against this build's capacity") {
-    SequenceBuilder b;
-    for (int i = 0; i < STRIPSEQ_MAX_STEPS; ++i)
+template <uint8_t N>
+void check_capacity() {
+    CAPTURE(N);
+    SequenceBuilder<N> b;
+    for (int i = 0; i < N; ++i)
         b.hold(colors::red, 10);
-    CHECK(error_of(b) == Error::None);
+    SequenceBuf<N> full;
+    REQUIRE(b.build(full) == Error::None);
+    CHECK(Sequence(full).loop_duration_ms() == uint32_t{N} * 10);
+    CHECK(full.at(N * 10 - 1).hold_ms == 1);   /* the last step is there, and read */
 
     b.hold(colors::red, 10);
     CHECK(error_of(b) == Error::TooManySteps);
 }
 
+TEST_CASE("TooManySteps, counted against the builder's own capacity") {
+    check_capacity<1>();
+    check_capacity<2>();
+    check_capacity<8>();
+    check_capacity<255>();   /* the most a uint8_t counts, where a count could wrap */
+}
+
 TEST_CASE("ZeroDurationFade: a Step may be instant, a fade may not") {
     /* Finite, so that the loop's own length is not the question here. */
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 0).repeat(1)) == Error::None);
-    CHECK(error_of(SequenceBuilder{}.fade_to(colors::red, 0, Transition::Step).repeat(1)) ==
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 0).repeat(1)) == Error::None);
+    CHECK(error_of(SequenceBuilder<1>{}.fade_to(colors::red, 0, Transition::Step).repeat(1)) ==
           Error::None);
 
     for (Transition kind : {Transition::Linear, Transition::EaseIn,
                             Transition::EaseOut, Transition::EaseInOut}) {
         CAPTURE(static_cast<int>(kind));
-        CHECK(error_of(SequenceBuilder{}.fade_to(colors::red, 0, kind)) == Error::ZeroDurationFade);
+        CHECK(error_of(SequenceBuilder<1>{}.fade_to(colors::red, 0, kind)) == Error::ZeroDurationFade);
     }
 }
 
 TEST_CASE("ZeroRepeatCount") {
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 10).repeat(0)) == Error::ZeroRepeatCount);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 10).repeat(0)) == Error::ZeroRepeatCount);
 }
 
 TEST_CASE("LandingColorOnEndless and StartColorOnEndless, even in black") {
-    const SequenceBuilder steps = SequenceBuilder{}.hold(colors::red, 10);
+    const auto steps = SequenceBuilder<1>{}.hold(colors::red, 10);
 
     const auto endless = [&steps] { return SequenceBuilder{steps}; };
 
@@ -420,18 +477,18 @@ TEST_CASE("LandingColorOnEndless and StartColorOnEndless, even in black") {
 }
 
 TEST_CASE("ZeroLengthLoop: an endless sequence has to take some time to go round") {
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 0)) == Error::ZeroLengthLoop);
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 0).hold(colors::blue, 0)) ==
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 0)) == Error::ZeroLengthLoop);
+    CHECK(error_of(SequenceBuilder<2>{}.hold(colors::red, 0).hold(colors::blue, 0)) ==
           Error::ZeroLengthLoop);
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 0).hold(colors::blue, 1)) == Error::None);
+    CHECK(error_of(SequenceBuilder<2>{}.hold(colors::red, 0).hold(colors::blue, 1)) == Error::None);
 }
 
 TEST_CASE("finite, a sequence of 0 ms is a clean edge at zero") {
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<1>{}
                                  .start_color(colors::blue)
                                  .hold(colors::red, 0)
                                  .repeat(3));
-    CHECK(s.total_duration_ms() == 0);
+    CHECK(Sequence(s).total_duration_ms() == 0);
     CHECK(s.at(-1).color == colors::blue);
     CHECK(s.at(-1).hold_ms == 1);
     CHECK(s.at(0).color == colors::red);       /* landed: the last step's color */
@@ -439,22 +496,20 @@ TEST_CASE("finite, a sequence of 0 ms is a clean edge at zero") {
 }
 
 TEST_CASE("the first error sticks, and later calls cannot clear it") {
-    CHECK(error_of(SequenceBuilder{}.fade_to(colors::red, 0).repeat(0)) == Error::ZeroDurationFade);
-    CHECK(error_of(SequenceBuilder{}.repeat(0).fade_to(colors::red, 0)) == Error::ZeroRepeatCount);
-    CHECK(error_of(SequenceBuilder{}.repeat(0).repeat(2).hold(colors::red, 10)) ==
+    CHECK(error_of(SequenceBuilder<1>{}.fade_to(colors::red, 0).repeat(0)) == Error::ZeroDurationFade);
+    CHECK(error_of(SequenceBuilder<1>{}.repeat(0).fade_to(colors::red, 0)) == Error::ZeroRepeatCount);
+    CHECK(error_of(SequenceBuilder<1>{}.repeat(0).repeat(2).hold(colors::red, 10)) ==
           Error::ZeroRepeatCount);
 
-    SequenceBuilder full;
-    for (int i = 0; i <= STRIPSEQ_MAX_STEPS; ++i)
-        full.hold(colors::red, 10);
-    CHECK(error_of(full.repeat(0)) == Error::TooManySteps);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 10).hold(colors::red, 10).repeat(0)) ==
+          Error::TooManySteps);
 }
 
 TEST_CASE("a failed build leaves its output untouched") {
-    Sequence s = built(SequenceBuilder{}.hold(colors::red, 500));
-    CHECK(SequenceBuilder{}.fade_to(colors::blue, 0).build(s) == Error::ZeroDurationFade);
+    auto s = built(SequenceBuilder<1>{}.hold(colors::red, 500));
+    CHECK(SequenceBuilder<1>{}.fade_to(colors::blue, 0).build(s) == Error::ZeroDurationFade);
     CHECK(s.at(0).color == colors::red);
-    CHECK(s.loop_duration_ms() == 500);
+    CHECK(Sequence(s).loop_duration_ms() == 500);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -464,9 +519,9 @@ TEST_CASE("a failed build leaves its output untouched") {
 TEST_CASE("TooLong: one endless loop, accepted at exactly 2^29 ms") {
     constexpr uint32_t limit = 1u << 29;
 
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, limit)) == Error::None);
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, limit + 1)) == Error::TooLong);
-    const auto half = [] { return SequenceBuilder{}.hold(colors::red, limit / 2); };
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, limit)) == Error::None);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, limit + 1)) == Error::TooLong);
+    const auto half = [] { return SequenceBuilder<2>{}.hold(colors::red, limit / 2); };
     CHECK(error_of(half().hold(colors::red, limit / 2)) == Error::None);
     CHECK(error_of(half().hold(colors::red, limit / 2 + 1)) == Error::TooLong);
 }
@@ -475,10 +530,10 @@ TEST_CASE("TooLong: a finite total, through loop and repeat count") {
     constexpr uint32_t limit = 1u << 29;
 
     /* 2^20 x 2^9 = 2^29 exactly. */
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 1u << 20).repeat(512)) == Error::None);
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 1u << 20).repeat(513)) == Error::TooLong);
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, limit).repeat(1)) == Error::None);
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, limit).repeat(2)) == Error::TooLong);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 20).repeat(512)) == Error::None);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 20).repeat(513)) == Error::TooLong);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, limit).repeat(1)) == Error::None);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, limit).repeat(2)) == Error::TooLong);
 }
 
 TEST_CASE("TooLong: totals that overflow uint32_t are still too long") {
@@ -486,25 +541,25 @@ TEST_CASE("TooLong: totals that overflow uint32_t are still too long") {
      * what a check done there would wrongly accept. */
 
     /* 2^17 x 2^15 = 2^32, which wraps to exactly 0. */
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 1u << 17).repeat(32768)) == Error::TooLong);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32768)) == Error::TooLong);
     /* 2^17 x (2^15 + 1) wraps to 2^17. */
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 1u << 17).repeat(32769)) == Error::TooLong);
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32769)) == Error::TooLong);
     /* Two steps of 2^31 sum to 2^32, which wraps to 0. */
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, 1u << 31).hold(colors::red, 1u << 31)) ==
+    CHECK(error_of(SequenceBuilder<2>{}.hold(colors::red, 1u << 31).hold(colors::red, 1u << 31)) ==
           Error::TooLong);
     /* The largest durations there are, repeated as often as possible. */
-    CHECK(error_of(SequenceBuilder{}.hold(colors::red, UINT32_MAX).repeat(UINT16_MAX)) ==
+    CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, UINT32_MAX).repeat(UINT16_MAX)) ==
           Error::TooLong);
 }
 
 TEST_CASE("a sequence at the limit answers correctly at its far end") {
     constexpr uint32_t limit = 1u << 29;
-    const Sequence s = built(SequenceBuilder{}
+    const auto s = built(SequenceBuilder<2>{}
                                  .hold(colors::red, limit / 2)
                                  .hold(colors::blue, limit / 2)
                                  .repeat(1));
 
-    CHECK(s.total_duration_ms() == limit);
+    CHECK(Sequence(s).total_duration_ms() == limit);
     CHECK(s.at(static_cast<int32_t>(limit) - 1).color == colors::blue);
     CHECK(s.at(static_cast<int32_t>(limit) - 1).hold_ms == 1);
     CHECK(s.at(static_cast<int32_t>(limit)).color == colors::blue);   /* landing: the last step */
@@ -521,14 +576,14 @@ TEST_CASE("a sequence at the limit answers correctly at its far end") {
  * an invalid sequence refusing to compile -- cannot be a test case in a file
  * that has to compile; it is the try_compile check in
  * cmake/stripseq_compile_fail.cmake. */
-constexpr Sequence blink =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+constexpr auto blink =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
-static_assert(blink.loop_duration_ms() == 1000);
-static_assert(blink.total_duration_ms() == hold_forever);
+static_assert(Sequence(blink).loop_duration_ms() == 1000);
+static_assert(Sequence(blink).total_duration_ms() == hold_forever);
 
 /* build() is constexpr as well, so its verdict can be read at compile time. */
 static_assert([] {
-    Sequence s;
-    return SequenceBuilder{}.hold(colors::red, 0).fade_to(colors::red, 0).build(s);
+    SequenceBuf<2> s;
+    return SequenceBuilder<2>{}.hold(colors::red, 0).fade_to(colors::red, 0).build(s);
 }() == Error::ZeroDurationFade);

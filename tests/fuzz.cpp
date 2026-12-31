@@ -108,12 +108,16 @@ Color draw_color(Bytes& in) {
 /* The model                                                                 */
 /* ------------------------------------------------------------------------ */
 
+/* Room for every kind of step to meet every other, and few enough calls that
+ * most inputs still build. */
+constexpr uint8_t capacity = 8;
+
 /* The builder's rules, kept apart from the builder: every call is applied to
  * both, and build() has to agree with expected_error(). It keeps the steps,
  * which a Sequence will not show, and so is also what expect() reads to work
  * out independently what at() should answer. */
 struct Model {
-    Step     steps[STRIPSEQ_MAX_STEPS] = {};
+    Step     steps[capacity] = {};
     size_t   count = 0;
     uint16_t repeats = 0;
     bool     start_set = false;
@@ -127,7 +131,7 @@ struct Model {
             return;
         if (ms == 0 && t != Transition::Step)
             error = Error::ZeroDurationFade;
-        else if (count == STRIPSEQ_MAX_STEPS)
+        else if (count == capacity)
             error = Error::TooManySteps;
         else
             steps[count++] = Step{c, t, ms};
@@ -176,8 +180,8 @@ constexpr Call calls_drawn_from[] = {
 /* A random sequence of builder calls, each applied to the builder and the model
  * alike. Up to four more than the capacity, so that TooManySteps comes up, and
  * in any order, so that start_color() before repeat() does too. */
-void draw_calls(Bytes& in, SequenceBuilder& b, Model& m) {
-    const size_t calls = in.pick(STRIPSEQ_MAX_STEPS + 5);
+void draw_calls(Bytes& in, SequenceBuilder<capacity>& b, Model& m) {
+    const size_t calls = in.pick(capacity + 5);
     for (size_t k = 0; k < calls; ++k) {
         switch (calls_drawn_from[in.pick(sizeof calls_drawn_from / sizeof calls_drawn_from[0])]) {
         case Call::FadeTo: {
@@ -361,22 +365,24 @@ constexpr size_t playheads_per_input = 16;
  * playhead it failed at where there is one. */
 Finding check(const uint8_t* data, size_t size) {
     Bytes in(data, size);
-    SequenceBuilder b;
+    SequenceBuilder<capacity> b;
     Model m;
     draw_calls(in, b, m);
 
     /* A failed build must leave its output alone, so it starts as something
      * recognisable. */
-    const Sequence sentinel = SequenceBuilder{}.hold(colors::blue, 7).repeat(3).build_const();
-    Sequence s = sentinel;
-    const Error error = b.build(s);
+    constexpr auto sentinel =
+        SequenceBuilder<capacity>{}.hold(colors::blue, 7).repeat(3).build_const();
+    SequenceBuf<capacity> built = sentinel;
+    const Error error = b.build(built);
+    const Sequence s = built;
 
     if (error != m.expected_error())
         return {"build() disagrees with the model", 0, false};
 
     if (error != Error::None) {
-        if (s.loop_duration_ms() != sentinel.loop_duration_ms() ||
-            s.total_duration_ms() != sentinel.total_duration_ms())
+        if (s.loop_duration_ms() != Sequence(sentinel).loop_duration_ms() ||
+            s.total_duration_ms() != Sequence(sentinel).total_duration_ms())
             return {"a failed build() changed its output's durations", 0, false};
         for (int32_t p : edge_playheads)
             if (!same(s.at(p), sentinel.at(p)))

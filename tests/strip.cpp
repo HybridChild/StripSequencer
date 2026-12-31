@@ -29,23 +29,23 @@ constexpr uint16_t kPixels = 10;
 constexpr size_t kBytes = kPixels * Strip::bytes_per_pixel;
 
 /* Steady red, so a pixel painted by it is red at any time. */
-constexpr Sequence red = SequenceBuilder{}.hold(colors::red, 1000).build_const();
+constexpr auto red = SequenceBuilder<1>{}.hold(colors::red, 1000).build_const();
 
 /* Red for a second, then blue for a second: a hold that counts down. */
-constexpr Sequence red_then_blue =
-    SequenceBuilder{}.hold(colors::red, 1000).hold(colors::blue, 1000).build_const();
+constexpr auto red_then_blue =
+    SequenceBuilder<2>{}.hold(colors::red, 1000).hold(colors::blue, 1000).build_const();
 
 /* Always mid-fade, so a hold of 0 on a playing sequencer. */
-constexpr Sequence breathe = SequenceBuilder{}
+constexpr auto breathe = SequenceBuilder<2>{}
                                  .fade_to(colors::rgbwhite, 1000)
                                  .fade_to(colors::black, 1000)
                                  .build_const();
 
 /* Finite overlays of two lengths, landing on green. */
-constexpr Sequence short_flash =
-    SequenceBuilder{}.hold(colors::green, 100).landing_color(colors::green).repeat(1).build_const();
-constexpr Sequence long_flash =
-    SequenceBuilder{}.hold(colors::green, 300).landing_color(colors::green).repeat(1).build_const();
+constexpr auto short_flash =
+    SequenceBuilder<1>{}.hold(colors::green, 100).landing_color(colors::green).repeat(1).build_const();
+constexpr auto long_flash =
+    SequenceBuilder<1>{}.hold(colors::green, 300).landing_color(colors::green).repeat(1).build_const();
 
 }  // namespace
 
@@ -190,7 +190,7 @@ TEST_CASE("a segment assigned past the end paints its visible part only") {
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("later segments overwrite earlier ones where they overlap") {
-    constexpr Sequence green = SequenceBuilder{}.hold(colors::green, 1000).build_const();
+    constexpr auto green = SequenceBuilder<1>{}.hold(colors::green, 1000).build_const();
     Sequencer under;
     Sequencer over;
     under.load(red);

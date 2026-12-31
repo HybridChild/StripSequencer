@@ -15,7 +15,6 @@ A `Strip` holds a list of segments and renders them into a pixel buffer you own,
 ## Table of Contents
 
 - [Building a sequence](#building-a-sequence)
-- [Choosing the step capacity](#choosing-the-step-capacity)
 - [Colors](#colors)
 - [Driving a sequencer](#driving-a-sequencer)
 - [The clock](#the-clock)
@@ -29,15 +28,26 @@ A `Strip` holds a list of segments and renders them into a pixel buffer you own,
 
 ## Building a sequence
 
-`SequenceBuilder` is the only way to put steps into a sequence. Every call returns the builder, so a sequence reads as one expression.
+`SequenceBuilder<N>` is the only way to put steps into a sequence, and `N` is how many it has room for. Every call returns the builder, so a sequence reads as one expression.
 
 ```cpp
-static constexpr Sequence kTraffic = SequenceBuilder{}
+static constexpr auto kTraffic = SequenceBuilder<3>{}
     .hold(colors::green, 4000)
     .fade_to(Color::rgb8(255, 160, 0), 500)
     .hold(colors::red, 4000)
     .build_const();
 ```
+
+What comes out is a `SequenceBuf<3>`, the storage for those three steps and nothing more: 20 bytes plus 12 for each step, or 24 plus 16 with the white channel. Declare it `auto`, and pass it wherever a `Sequence` is asked for. A `Sequence` is a reference to a sequence of any size, two pointers wide, so a function of yours that takes one takes it by value:
+
+```cpp
+void show(Sequence s) {
+    seq.load(s);
+    seq.play(now());
+}
+```
+
+The `SequenceBuf` has to outlive every `Sequence` made from it, and one that would not, `constexpr Sequence s = ….build_const();` for instance, does not compile.
 
 ### Steps and transitions
 
@@ -58,7 +68,7 @@ All five are integer arithmetic on a 16-bit fraction, exact at both ends and mon
 A `hold` may last 0 ms. It occupies no time, but its color is what the next step fades from, which makes it a waypoint:
 
 ```cpp
-static constexpr Sequence kFlash = SequenceBuilder{}
+static constexpr auto kFlash = SequenceBuilder<2>{}
     .hold(colors::rgbwhite, 0)          // jump to white...
     .fade_to(colors::black, 1000)       // ...and fade from it, every loop
     .build_const();
@@ -71,7 +81,7 @@ A fade of 0 ms has nothing to fade over, and the builder rejects it.
 A sequence is endless unless told otherwise, and an endless sequence is a ring: its timeline has no start and no end, and any playhead, negative ones included, wraps into the loop. `repeat(n)` makes it finite, `n` passes long. `endless()` says the default out loud.
 
 ```cpp
-static constexpr Sequence kThreeFlashes = SequenceBuilder{}
+static constexpr auto kThreeFlashes = SequenceBuilder<2>{}
     .hold(colors::red, 120)
     .hold(colors::black, 120)
     .repeat(3)
@@ -83,7 +93,7 @@ static constexpr Sequence kThreeFlashes = SequenceBuilder{}
 A finite sequence is a line, and both ends have a color. `start_color` is what a playhead before 0 shows: the animation has not reached it yet. `landing_color` is what a playhead past the end shows: the animation has passed it by. Left unset, the start color is black and the landing color is the last step's color, so a finite sequence holds where it finished rather than blanking.
 
 ```cpp
-static constexpr Sequence kWipe = SequenceBuilder{}
+static constexpr auto kWipe = SequenceBuilder<1>{}
     .start_color(colors::black)
     .fade_to(colors::green, 200)
     .landing_color(colors::green)
@@ -106,22 +116,24 @@ error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequen
 `build(out)` checks the same rules at run time and returns an `Error`, for sequences assembled from user input. It writes `out` only on success, so a rejected rebuild leaves the previous sequence intact.
 
 ```cpp
-static Sequence user_pulse;   // outlives every sequencer that loads it
+static SequenceBuf<2> user_pulse;   // outlives every sequencer that loads it
 
 bool set_pulse(Color c, uint32_t ms) {
-    return SequenceBuilder{}
+    return SequenceBuilder<2>{}
         .fade_to(c, ms)
         .fade_to(colors::black, ms)
         .build(user_pulse) == Error::None;
 }
 ```
 
+The builder and what it writes to have the same capacity. When the number of steps is only known at run time, choose the most you will accept: a `SequenceBuf<16>` holds a sequence of any length up to sixteen, and costs the RAM for all of them. The builder's code is compiled once for each capacity used at run time, about 200 bytes, so sequences built from input are cheapest sharing one.
+
 Which to call depends on where the values come from: `build_const()` compiles wherever the whole expression is constant, inside an ordinary function included, and stops compiling the moment a color or duration comes from a variable.
 
 | `Error` | Rule |
 | --- | --- |
 | `NoSteps` | A sequence needs at least one step. |
-| `TooManySteps` | No more steps than `STRIPSEQ_MAX_STEPS`. |
+| `TooManySteps` | No more steps than the builder has room for. |
 | `ZeroDurationFade` | Only a `Step` transition may last 0 ms. |
 | `ZeroRepeatCount` | `repeat(0)` is not a way to say forever; `endless()` is. |
 | `LandingColorOnEndless` | An endless sequence never lands. |
@@ -130,17 +142,6 @@ Which to call depends on where the values come from: `build_const()` compiles wh
 | `ZeroLengthLoop` | An endless loop needs some length to wrap by. |
 
 The error is sticky: once a call has failed, the rest do nothing and `build()` reports the first failure, so a step past the capacity neither overwrites the last one nor vanishes silently.
-
-## Choosing the step capacity
-
-Every sequence is allocated at `STRIPSEQ_MAX_STEPS` steps, eight by default, whether it uses them or not. A step is 12 bytes, or 16 with the white channel, so a sequence is 116 bytes at the default, or 152 with white.
-
-- **Most animations** fit in eight: blink, breathe, comet and wipe use one or two steps, and the rainbow uses six.
-- **A sequence from `build_const()`** costs flash rather than RAM, so each step of capacity added costs one step's size of flash per constant sequence.
-- **A sequence built at run time** costs RAM, the whole capacity of it.
-- **A sequencer** only refers to its sequence, so its 16 bytes do not change with the capacity.
-
-The capacity is global rather than per sequence, so one sequence that needs sixteen steps sizes every sequence to sixteen. Set it, like the other two options, as described in the [README](../README.md#configuration).
 
 ## Colors
 

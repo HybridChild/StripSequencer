@@ -37,18 +37,18 @@ constinit static Strip strip(buffer);
 
 /* ---- The sequences ------------------------------------------------------ */
 
-static constexpr Sequence kBlink =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+static constexpr auto kBlink =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
-static constexpr Sequence kFade =
-    SequenceBuilder{}.fade_to(colors::red, 1000).fade_to(colors::blue, 1000).build_const();
+static constexpr auto kFade =
+    SequenceBuilder<2>{}.fade_to(colors::red, 1000).fade_to(colors::blue, 1000).build_const();
 
-static constexpr Sequence kComet = SequenceBuilder{}
+static constexpr auto kComet = SequenceBuilder<2>{}
     .hold(colors::rgbwhite, 50)
     .fade_to(colors::black, 450)
     .build_const();
 
-static constexpr Sequence kRainbow = SequenceBuilder{}
+static constexpr auto kRainbow = SequenceBuilder<6>{}
     .fade_to(Color::hsv(0x2AAA, 255, 255), 500)
     .fade_to(Color::hsv(0x5555, 255, 255), 500)
     .fade_to(Color::hsv(0x8000, 255, 255), 500)
@@ -57,18 +57,19 @@ static constexpr Sequence kRainbow = SequenceBuilder{}
     .fade_to(Color::hsv(0x0000, 255, 255), 500)
     .build_const();
 
-/* Every step the build allows, each an eased fade, so a pixel in the last one
- * walks past all the others before it can blend: the most at() can do.
+/* A long sequence, each step an eased fade, so a pixel in the last one walks
+ * past all the others before it can blend: the most at() does at this length.
  * consteval, because build_const() is: called from a merely constexpr
  * function, on a builder that is not itself a constant, it would not compile. */
-static consteval Sequence make_longest() {
-    SequenceBuilder b;
-    for (uint8_t i = 0; i < STRIPSEQ_MAX_STEPS; ++i)
+static constexpr uint8_t kLongestSteps = 8;
+static consteval auto make_longest() {
+    SequenceBuilder<kLongestSteps> b;
+    for (uint8_t i = 0; i < kLongestSteps; ++i)
         b.fade_to(Color::hsv(static_cast<uint16_t>(i * 8191), 255, 255), 100,
                   Transition::EaseInOut);
     return b.build_const();
 }
-static constexpr Sequence kLongest = make_longest();
+static constexpr auto kLongest = make_longest();
 
 /* ---- The scenarios ------------------------------------------------------ */
 
@@ -118,12 +119,12 @@ static int64_t rainbow() {
     return 1234;
 }
 
-/* Every pixel in the last of STRIPSEQ_MAX_STEPS eased fades. */
+/* Every pixel in the last of kLongestSteps eased fades. */
 static int64_t longest() {
     below.load(kLongest);
     below.play(0);
     strip.add(whole(below));
-    return STRIPSEQ_MAX_STEPS * 100 - 50;
+    return kLongestSteps * 100 - 50;
 }
 
 /* The rainbow with the comet painted over it: every pixel painted twice. */
@@ -179,9 +180,9 @@ int main() {
     const uint32_t mhz = static_cast<uint32_t>(timing_freq_get_mhz());
     const uint32_t overhead = overhead_cycles();
 
-    printk("frame_cost: %u pixels, %s, %u steps max, %u MHz\n",
+    printk("frame_cost: %u pixels, %s, %u MHz\n",
            static_cast<unsigned>(kPixels), STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB",
-           static_cast<unsigned>(STRIPSEQ_MAX_STEPS), static_cast<unsigned>(mhz));
+           static_cast<unsigned>(mhz));
     printk("| Scenario | First call | Warm, least | Warm, most | Per pixel | Warm, us |\n");
     printk("| --- | --: | --: | --: | --: | --: |\n");
 

@@ -40,7 +40,7 @@ constexpr int32_t max_offset_ms = (int32_t{1} << 23) - 1;
 constexpr int32_t min_offset_ms = -(int32_t{1} << 23);
 
 /* The Wipe recipe's sequence: black, 200 ms of fade, then green for good. */
-constexpr Sequence wipe = SequenceBuilder{}
+constexpr auto wipe = SequenceBuilder<1>{}
                               .start_color(colors::black)
                               .fade_to(colors::green, 200)
                               .landing_color(colors::green)
@@ -48,12 +48,12 @@ constexpr Sequence wipe = SequenceBuilder{}
                               .build_const();
 
 /* 777 ms a loop, which divides neither a power of two nor a day. */
-constexpr Sequence endless_777 =
-    SequenceBuilder{}.hold(colors::red, 400).fade_to(colors::green, 377).build_const();
+constexpr auto endless_777 =
+    SequenceBuilder<2>{}.hold(colors::red, 400).fade_to(colors::green, 377).build_const();
 
 /* Finite, with start, middle and landing all different, so a pixel at either
  * end of the timeline shows which end it is at. */
-constexpr Sequence three_colors = SequenceBuilder{}
+constexpr auto three_colors = SequenceBuilder<1>{}
                                       .start_color(colors::blue)
                                       .fade_to(colors::red, 1000)
                                       .landing_color(colors::green)
@@ -61,7 +61,7 @@ constexpr Sequence three_colors = SequenceBuilder{}
                                       .build_const();
 
 /* Always mid-fade, so a hold of 0 everywhere on a playing sequencer. */
-constexpr Sequence breathe = SequenceBuilder{}
+constexpr auto breathe = SequenceBuilder<2>{}
                                  .fade_to(colors::rgbwhite, 1000)
                                  .fade_to(colors::black, 1000)
                                  .build_const();
@@ -98,7 +98,7 @@ Sample recorded(int32_t playhead_ms, uint16_t index, uint16_t count) {
 /* What a pixel at `position` shows, worked out in int64_t rather than through
  * the narrowed playhead: modulo the loop for an endless sequence, and pinned to
  * either end of int32_t for a finite one, which is past both of its ends. */
-Color shown_at(const Sequence& s, int64_t position) {
+Color shown_at(Sequence s, int64_t position) {
     if (s.total_duration_ms() == hold_forever) {
         const int64_t loop = s.loop_duration_ms();
         return s.at(static_cast<int32_t>(((position % loop) + loop) % loop)).color;
@@ -251,8 +251,8 @@ TEST_CASE("the default stagger floors, so a negative delay has no seam at 0") {
     /* A delay of -0.5 ms a pixel: pixel i looks 0.5 i ms ahead, floored, so
      * pixels 0 and 1 look at 0 and 1 ms ahead -- not both at 0, which is what
      * truncation toward zero would give. */
-    constexpr Sequence red_then_blue =
-        SequenceBuilder{}.hold(colors::red, 1).hold(colors::blue, 999).build_const();
+    constexpr auto red_then_blue =
+        SequenceBuilder<2>{}.hold(colors::red, 1).hold(colors::blue, 999).build_const();
     Sequencer seq;
     seq.load(red_then_blue);
     seq.seek(0);
@@ -296,14 +296,14 @@ TEST_CASE("the largest stagger at either end of the sequencer's range is exact")
      * arithmetic it checks. Signed overflow wraps silently wherever UBSan is
      * not watching, and a stagger that overflowed would still paint
      * something, just not this. */
-    for (const Sequence* s : {&endless_777, &three_colors}) {
+    for (const Sequence s : {Sequence(endless_777), Sequence(three_colors)}) {
         for (int32_t sought : {INT32_MAX, INT32_MAX - 3, INT32_MIN, INT32_MIN + 3}) {
             for (int32_t q8 : {largest_q8, -largest_q8}) {
-                CAPTURE(s->total_duration_ms());
+                CAPTURE(s.total_duration_ms());
                 CAPTURE(sought);
                 CAPTURE(q8);
                 Sequencer seq;
-                seq.load(*s);
+                seq.load(s);
                 seq.seek(sought);
                 Segment seg(0, kPixels, seq);
                 REQUIRE(seg.set_pixel_delay_q8(q8));
@@ -313,7 +313,7 @@ TEST_CASE("the largest stagger at either end of the sequencer's range is exact")
                 for (uint16_t i = 0; i < kPixels; ++i) {
                     CAPTURE(i);
                     const int64_t offset = (int64_t{i} * q8) >> 8;
-                    CHECK(shows(buffer, i, shown_at(*s, int64_t{sought} - offset)));
+                    CHECK(shows(buffer, i, shown_at(s, int64_t{sought} - offset)));
                 }
             }
         }
@@ -328,13 +328,13 @@ TEST_CASE("an OffsetFn's offset is clamped to the default's range") {
         OffsetFn extreme;
         OffsetFn clamped;
     };
-    for (const Sequence* s : {&endless_777, &three_colors}) {
+    for (const Sequence s : {Sequence(endless_777), Sequence(three_colors)}) {
         for (int32_t sought : {INT32_MAX, INT32_MIN}) {
             for (Pair p : {Pair{at_int32_max, at_max_offset}, Pair{at_int32_min, at_min_offset}}) {
-                CAPTURE(s->total_duration_ms());
+                CAPTURE(s.total_duration_ms());
                 CAPTURE(sought);
                 Sequencer seq;
-                seq.load(*s);
+                seq.load(s);
                 seq.seek(sought);
 
                 Segment extreme(0, kPixels, seq);
@@ -389,8 +389,8 @@ TEST_CASE("a ColorFn is asked about each pixel's own playhead, index and count")
     }
 }
 
-static_assert(timebase.total_duration_ms() == hold_forever, "timebase is endless");
-static_assert(timebase.loop_duration_ms() == uint32_t{1} << 29, "the longest loop accepted");
+static_assert(Sequence(timebase).total_duration_ms() == hold_forever, "timebase is endless");
+static_assert(Sequence(timebase).loop_duration_ms() == uint32_t{1} << 29, "the longest loop accepted");
 
 TEST_CASE("timebase hands a ColorFn the time since play, until it wraps at 2^29 ms") {
     Sequencer seq;

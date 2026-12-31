@@ -2,7 +2,7 @@
 
 *A from-first-principles guide to build-time configuration that changes a type, and what that costs the build.*
 
-This is a teaching document, not project documentation. It explains why some configuration options can be compiled once and others cannot, what a build looks like when it has to carry several configurations at once, and how to choose which combinations are worth building. The running example is this repository, whose three `#ifndef`-guarded macros produce three libraries and three test binaries from one source tree. It assumes [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md), whose `PUBLIC`/`PRIVATE` distinction is the reason any of this works.
+This is a teaching document, not project documentation. It explains why some configuration options can be compiled once and others cannot, what a build looks like when it has to carry several configurations at once, and how to choose which combinations are worth building. The running example is this repository, whose two `#ifndef`-guarded macros produce three libraries and three test binaries from one source tree. It assumes [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md), whose `PUBLIC`/`PRIVATE` distinction is the reason any of this works.
 
 **The shape of this document:**
 
@@ -16,25 +16,26 @@ This is a teaching document, not project documentation. It explains why some con
 
 ## 1. Two kinds of build-time knob
 
-This library has three compile-time macros, and it is tempting to treat them as one category. They are not:
+This library has two compile-time macros, and it is tempting to treat them as one category. They are not:
 
 ```c
-#define STRIPSEQ_MAX_STEPS 8        /* steps a sequence can hold */
 #define STRIPSEQ_MAX_SEGMENTS 4     /* segments a strip can hold */
 #define STRIPSEQ_WHITE_CHANNEL 0    /* 1 adds the fourth channel everywhere */
 ```
 
-The first two change **how big an array is**. Code compiled with `STRIPSEQ_MAX_STEPS=8` and code compiled with `=64` still agree about what a `Step` is and what `Sequence::at()` does; they disagree only about a capacity, and every function still means the same thing.
+The first changes **how big an array is**. Code compiled with `STRIPSEQ_MAX_SEGMENTS=4` and code compiled with `=16` still agree about what a `Segment` is and what painting one does; they disagree only about a capacity, and every function still means the same thing.
 
-The last one changes **what the code is**. `STRIPSEQ_WHITE_CHANNEL` adds a member to `Color`, which changes `sizeof(Color)`, `sizeof(Step)`, the layout of everything containing one, and `Strip::bytes_per_pixel`.
+The second changes **what the code is**. `STRIPSEQ_WHITE_CHANNEL` adds a member to `Color`, which changes `sizeof(Color)`, `sizeof(Step)`, the layout of everything containing one, and `Strip::bytes_per_pixel`.
 
-The line between the two is not "does it affect behaviour" — all three do. It is **whether two translation units compiled with different values can be linked into one program without lying to each other**. For a capacity, mostly yes. For a layout, never, and silently: as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6 shows, the two halves export identical symbols and link cleanly.
+The line between the two is not "does it affect behaviour" — both do. It is **whether two translation units compiled with different values can be linked into one program without lying to each other**. For a capacity, mostly yes. For a layout, never, and silently: as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6 shows, the two halves export identical symbols and link cleanly.
 
 ## 2. Why the layout knob is a macro at all
 
 The reflex when reading `#if STRIPSEQ_WHITE_CHANNEL` in a modern C++ codebase is that it should have been a template parameter. For this particular knob, it could not have been.
 
-A template parameter can change a value, an algorithm, even a base class — but it cannot add a member to a type that other, non-template types embed by value. Making `Color<W>` a template means `Step<W>`, `Sequence<W>`, `Sample<W>`, `Segment<W>` and `Strip<W>` all follow, because each holds a `Color` directly, and then no two of them can be mixed and the parameter has infected the entire public surface. The macro puts the same decision in one place at the cost of one build per setting — which is what the rest of this guide is about. The longer argument, including why the two *capacity* macros are macros as well when they did not have to be, is beside the macros themselves, in `include/stripseq/config.h`.
+A template parameter can change a value, an algorithm, even a base class — but it cannot add a member to a type that other, non-template types embed by value. Making `Color<W>` a template means `Step<W>`, `Sequence<W>`, `Sample<W>`, `Segment<W>` and `Strip<W>` all follow, because each holds a `Color` directly, and then no two of them can be mixed and the parameter has infected the entire public surface. The macro puts the same decision in one place at the cost of one build per setting — which is what the rest of this guide is about.
+
+A capacity has no such constraint, and there the choice is open. This library makes it both ways. How many steps a sequence holds is a template parameter, `SequenceBuf<N>`, because a program has many sequences of different lengths and sizing them all alike would waste most of the space; the parameter stays out of the rest of the library because everything else refers to a sequence through a type that does not name it. How many segments a strip holds is a macro, because a program has one or two strips. The reasons are beside the macros, in `include/stripseq/config.h`.
 
 ## 3. One compiled artifact per combination
 
@@ -73,14 +74,14 @@ One behavioural macro has two settings. This repo makes three calls:
 ```cmake
 stripseq_add_variant(default)                       # config.h's own defaults
 stripseq_add_variant(rgbw   STRIPSEQ_WHITE_CHANNEL=1)
-stripseq_add_variant(tight  STRIPSEQ_MAX_STEPS=6 STRIPSEQ_MAX_SEGMENTS=2)
+stripseq_add_variant(tight  STRIPSEQ_MAX_SEGMENTS=2)
 ```
 
 **Each call passes only its deviations from the defaults, and `default` passes nothing at all.** That is deliberate and easy to get wrong in the other direction. Writing `stripseq_add_variant(default STRIPSEQ_WHITE_CHANNEL=0)` looks more explicit and is strictly worse: the variant named for the defaults would then compile a copy of them rather than `config.h`'s, and whether the declared values were compiled at all would depend on which other variants happened to leave a knob alone. A default is only tested by *not* setting it.
 
 Not setting it is still only half of testing it, because compiling a value is not checking it. Every test reads the macros it was compiled with, so a mistyped default builds a different library that agrees with itself, and the whole suite passes. What checks the value is a second copy of it held somewhere else: `tests/layout.cpp` writes the documented defaults out again and asserts them in every variant that leaves a knob unset. It is the move [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §7 makes for propagation — an expectation that does not come from the mechanism under test — and changing a default then means changing it in both places, which is right for a decision about every consumer's build.
 
-**The third call is not another setting of the behavioural macro.** `tight` exists because the capacity macros, while safe to share, are still a place where code quietly assumes the default: an off-by-one in a capacity check, a loop bounded by a literal `8`, a test that hardcodes how many steps fit. One cheap variant at awkward values catches that class of mistake, and it does not have to be repeated for each channel count — the capacities do not interact with the layout, so one sample is enough.
+**The third call is not another setting of the behavioural macro.** `tight` exists because the capacity macro, while safe to share, is still a place where code quietly assumes the default: a loop bounded by a literal `4`, a test that hardcodes how many segments fit. One cheap variant at an awkward value catches that class of mistake, and it does not have to be repeated for each channel count — the capacity does not interact with the layout, so one sample is enough.
 
 The general rule: **cross-product the knobs that change meaning, sample the knobs that change size.** With one such knob the product is just its two settings; a second would make it four builds and a third eight, and you cannot skip any of them. The knobs that change size grow linearly, and one awkward value buys most of the coverage.
 
@@ -152,14 +153,14 @@ Each count is the number of test cases compiled into that configuration, and eve
 Add to the root `CMakeLists.txt`, after the other three:
 
 ```cmake
-stripseq_add_variant(fat STRIPSEQ_MAX_STEPS=64 STRIPSEQ_MAX_SEGMENTS=16)
+stripseq_add_variant(fat STRIPSEQ_MAX_SEGMENTS=16)
 ```
 
 ```sh
 ./scripts/build.sh && ./scripts/test.sh default -R '^fat:'
 ```
 
-Every case passes once more, under `fat:`, and `sizeof(Sequence)` in that binary is 788 bytes in an RGB build against the default build's 116 — 56 more steps of 12 bytes each, all of it capacity that no recipe uses. **Revert it** — a fourth variant costs a compile on every build and this one buys nothing the other three do not cover.
+Every case passes once more, under `fat:`, and `sizeof(Strip)` in that binary is 664 bytes on a 64-bit host against the default build's 184 — 12 more segments of 40 bytes each, all of it capacity that no recipe uses. **Revert it** — a fourth variant costs a compile on every build and this one buys nothing the other three do not cover.
 
 **Proves:** the helper is the unit of configuration. Nothing inside it knows how many variants exist, and nothing outside it needs to know how a variant is built.
 
@@ -175,12 +176,12 @@ cmake --build build -- -k 0 2>&1 | grep -E 'FAILED|error:'
 
 ```
 FAILED: … CMakeFiles/tests_default.dir/tests/layout.cpp.o
-tests/layout.cpp:51:15: error: static assertion failed due to requirement '1 == 0': config.h's default changed. If that is intended, change it here too.
+tests/layout.cpp:48:15: error: static assertion failed due to requirement '1 == 0': config.h's default changed. If that is intended, change it here too.
 ```
 
 and the same for `tests_tight`, the other variant that leaves the white channel unset. The RGBW variant sets it itself, so the typo does not reach it.
 
-Now see what the check is for. In `tests/layout.cpp`, comment out the three `#ifndef STRIPSEQ_EXPECT_…` blocks after `STRIPSEQ_DEFAULT_MSG`, and keep the typo:
+Now see what the check is for. In `tests/layout.cpp`, comment out the two `#ifndef STRIPSEQ_EXPECT_…` blocks after `STRIPSEQ_DEFAULT_MSG`, and keep the typo:
 
 ```sh
 ./scripts/build.sh && ./scripts/test.sh
@@ -192,15 +193,15 @@ Now see what the check is for. In `tests/layout.cpp`, comment out the three `#if
 
 Every variant is green. The `default` variant is now an RGBW build, every test in it agrees with that, and the library's declared default is wrong for every consumer who does not override it.
 
-Last, put the three blocks back and change the first call to `stripseq_add_variant(default STRIPSEQ_WHITE_CHANNEL=0)`. Build with `-k 0` again: `tests_default` compiles now, and only `tests_tight` still fails. The variant named for the defaults has stopped testing them, and the typo is caught only because another variant happens to leave the white channel alone. **Restore all three files.**
+Last, put the two blocks back and change the first call to `stripseq_add_variant(default STRIPSEQ_WHITE_CHANNEL=0)`. Build with `-k 0` again: `tests_default` compiles now, and only `tests_tight` still fails. The variant named for the defaults has stopped testing them, and the typo is caught only because another variant happens to leave the white channel alone. **Restore all three files.**
 
 **Proves:** a default is tested by *not* setting it, and checked only by a copy of its value held outside the code under test. Compiled alone, a mistyped default is self-consistent and passes everything; an explicit copy in the build system takes even the compiling away from the variant meant to do it.
 
 ### Exercise 4 — Confirm the capacity variant earns its place
 
-*Demonstrates §4: sampling the size knobs.*
+*Demonstrates §4: sampling the size knob.*
 
-In `tests/sequence.cpp`, in the case "TooManySteps, counted against this build's capacity", replace the loop bound `i < STRIPSEQ_MAX_STEPS` with a hardcoded `i < 8` — exactly the kind of assumption that creeps into tests written against the defaults.
+In `tests/strip.cpp`, in the case "add appends up to capacity, and remove shifts the rest down", replace the first `CHECK(strip.segment_count() == STRIPSEQ_MAX_SEGMENTS);` with a hardcoded `CHECK(strip.segment_count() == 4);` — exactly the kind of assumption that creeps into tests written against the defaults.
 
 ```sh
 ./scripts/build.sh && ./scripts/test.sh
@@ -208,12 +209,12 @@ In `tests/sequence.cpp`, in the case "TooManySteps, counted against this build's
 
 ```
 99% tests passed, 1 tests failed out of …
-	… - tight:TooManySteps, counted against this build's capacity (Failed)
+	… - tight:add appends up to capacity, and remove shifts the rest down (Failed)
 ```
 
-Two variants pass. `tight:` fails, because a build configured for six steps refuses the seventh, and the test expected all eight to fit. **Revert it.**
+Two variants pass. `tight:` fails, because a build configured for two segments refuses the third, and the test expected all four to fit. **Revert it.**
 
-**Proves:** one variant at awkward capacities catches the whole class of "assumes the default" mistakes, without a cross product over values that do not change meaning.
+**Proves:** one variant at an awkward capacity catches the whole class of "assumes the default" mistakes, without a cross product over values that do not change meaning.
 
 ---
 
@@ -225,5 +226,5 @@ Build-time configuration comes in two kinds, and conflating them is what makes b
 
 - **[`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6–§7** — the failure mode this whole arrangement is defending against, and why it needs a check whose expectation comes from outside the mechanism.
 - **[`testing-guide.md`](testing-guide.md) §5** — the direct cost of §3: the suite compiles once per variant, and what that means for choosing a framework.
-- **`include/stripseq/config.h`** — the reference half of §2: why each of the three knobs is a macro, including the two that had a genuine choice.
+- **`include/stripseq/config.h`** — the reference half of §2: why each of the two knobs is a macro, including the one that had a genuine choice.
 - **The root `CMakeLists.txt` and `zephyr/CMakeLists.txt`** — the three `stripseq_add_variant` calls with the reason there are three, and the Zephyr module that turns `CONFIG_STRIPSEQ_*` into the same `-D` flags.

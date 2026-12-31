@@ -36,18 +36,18 @@ uint16_t progress(uint32_t elapsed, uint32_t duration) {
 }  // namespace
 
 Sample Sequence::at(int32_t playhead_ms) const {
-    if (count_ == 0)
+    if (info_->count == 0)
         return Sample{colors::black, hold_forever};
 
     const uint32_t loop = loop_duration_ms();
 
     /* Where in one pass through the steps, and what the first step fades from.
-     * Only the very first pass of a finite sequence starts from start_; every
-     * other pass, endless or finite, starts from where the previous one ended. */
+     * Only the very first pass of a finite sequence starts from its start color;
+     * every other pass, endless or finite, starts from where the previous one ended. */
     uint32_t local;
-    Color    before_first = steps_[count_ - 1].color;
+    Color    before_first = steps_[info_->count - 1].color;
 
-    if (repeats_ == 0) {
+    if (info_->repeats == 0) {
         /* An endless sequence is a ring. The modulo is the classic trap: in C++
          * `p % loop` is negative for a negative p, which is exactly the case a
          * staggered pixel produces. So the remainder is taken of the magnitude,
@@ -65,15 +65,15 @@ Sample Sequence::at(int32_t playhead_ms) const {
          * moving -- what lets a wipe report a real deadline rather than a frame
          * rate. */
         if (playhead_ms < 0)
-            return Sample{start_, 0u - static_cast<uint32_t>(playhead_ms)};
+            return Sample{info_->start, 0u - static_cast<uint32_t>(playhead_ms)};
 
         const uint32_t p = static_cast<uint32_t>(playhead_ms);
-        if (p >= loop * repeats_)
-            return Sample{landing_, hold_forever};
+        if (p >= loop * info_->repeats)
+            return Sample{info_->landing, hold_forever};
 
         local = p % loop;
         if (p < loop)
-            before_first = start_;
+            before_first = info_->start;
     }
 
     /* Find the step containing `local`. A zero-length step contains nothing

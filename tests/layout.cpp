@@ -1,4 +1,4 @@
-/* What the build variants are for: the sizes and capacities that change with
+/* What the build variants are for: the sizes and the capacity that change with
  * the configuration, checked against what the build asked for.
  *
  * The static_asserts at the top are the load-bearing part. The first set exists
@@ -31,9 +31,6 @@ using namespace stripseq;
 #ifdef STRIPSEQ_EXPECT_WHITE_CHANNEL
 static_assert(STRIPSEQ_WHITE_CHANNEL == STRIPSEQ_EXPECT_WHITE_CHANNEL, STRIPSEQ_PROPAGATION_MSG);
 #endif
-#ifdef STRIPSEQ_EXPECT_MAX_STEPS
-static_assert(STRIPSEQ_MAX_STEPS == STRIPSEQ_EXPECT_MAX_STEPS, STRIPSEQ_PROPAGATION_MSG);
-#endif
 #ifdef STRIPSEQ_EXPECT_MAX_SEGMENTS
 static_assert(STRIPSEQ_MAX_SEGMENTS == STRIPSEQ_EXPECT_MAX_SEGMENTS, STRIPSEQ_PROPAGATION_MSG);
 #endif
@@ -49,9 +46,6 @@ static_assert(STRIPSEQ_MAX_SEGMENTS == STRIPSEQ_EXPECT_MAX_SEGMENTS, STRIPSEQ_PR
 
 #ifndef STRIPSEQ_EXPECT_WHITE_CHANNEL
 static_assert(STRIPSEQ_WHITE_CHANNEL == 0, STRIPSEQ_DEFAULT_MSG);
-#endif
-#ifndef STRIPSEQ_EXPECT_MAX_STEPS
-static_assert(STRIPSEQ_MAX_STEPS == 8, STRIPSEQ_DEFAULT_MSG);
 #endif
 #ifndef STRIPSEQ_EXPECT_MAX_SEGMENTS
 static_assert(STRIPSEQ_MAX_SEGMENTS == 4, STRIPSEQ_DEFAULT_MSG);

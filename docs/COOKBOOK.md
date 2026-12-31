@@ -27,9 +27,10 @@ config:
 classDiagram
     direction LR
     class PixelBuffer["uint8_t buffer[]"]
-    SequenceBuilder ..> Sequence : builds
-    Sequencer o-- "1" Sequence : borrows
-    Sequence *-- "1..MAX_STEPS" Step
+    SequenceBuilder ..> SequenceBuf : builds
+    SequenceBuf *-- "1..N" Step
+    Sequence o-- "1" SequenceBuf : borrows
+    Sequencer *-- "1" Sequence
     Strip *-- "0..MAX_SEGMENTS" Segment : owns copies
     Segment o-- "1" Sequencer : borrows
     Segment --> "0..1" OffsetFn : replaces step 1
@@ -38,8 +39,8 @@ classDiagram
 ```
 
 - **A segment is copied; everything else is borrowed.** A `Segment` built locally is copied by `add()`, so changing the local one afterwards changes nothing on the strip; the strip's copy is reached through `strip.segment(i)`. A segment is small and fixed in size, and copying it is what lets `add()` take one built on the spot.
-- **What is borrowed belongs to your code.** The buffer, every sequencer a segment points at, and every sequence a sequencer has loaded must outlive whatever points at them. Static storage, which the cookbook uses throughout, satisfies all three: a `static constexpr Sequence` is constant-initialised into flash and costs no RAM at all.
-- **A sequence is borrowed rather than copied because of what a copy costs.** A `Sequence` is allocated at full step capacity, about 116 bytes at the default, and most sequences are known at compile time and already sit whole in flash; a copy per sequencer would put a second one in RAM to gain nothing. Borrowing has two consequences. A temporary cannot be loaded, since it would dangle by the end of the statement, so `load()` has a deleted rvalue overload and the mistake is a compile error. And a sequence rebuilt with `build()` while it is loaded shows on the next render, with the playhead left where it was; `load()` again to start from the top.
+- **What is borrowed belongs to your code.** The buffer, every sequencer a segment points at, and every sequence a sequencer has loaded must outlive whatever points at them. Static storage, which the cookbook uses throughout, satisfies all three: a `static constexpr` sequence is constant-initialised into flash and costs no RAM at all.
+- **A sequence is borrowed rather than copied because of what a copy costs.** A `SequenceBuf<N>` holds the steps, and most are known at compile time and already sit whole in flash; a copy per sequencer would put a second one in RAM to gain nothing, and would have to be as large as the longest sequence it might ever play. So a sequencer keeps a `Sequence`, which only refers to a `SequenceBuf` of any size. Borrowing has two consequences. A temporary cannot be loaded, since it would dangle by the end of the statement, so making a `Sequence` from one is a compile error. And a sequence rebuilt with `build()` while it is loaded shows on the next render, with the playhead left where it was; `load()` again to start from the top.
 - **Many segments may point at one sequencer**, which is how two parts of a strip run in lockstep. Nothing points the other way: a sequencer does not know which segments read it.
 - **`OffsetFn` and `ColorFn` are plain function pointers**, held by the segment and null unless installed. Null means the default for that step.
 
@@ -77,7 +78,7 @@ sequenceDiagram
         Seg->>Sqr: playhead(now)
         Sqr-->>Seg: playhead
         Seg->>Sqr: sequence()
-        Sqr-->>Seg: const Sequence&
+        Sqr-->>Seg: Sequence
         loop each pixel i of the segment
             Note over Seg: step 1: playhead − offset, i × pixel_delay<br/>(or the segment's OffsetFn)
             Seg->>Seq: at(pixel playhead)<br/>(or the segment's ColorFn)
@@ -177,8 +178,8 @@ Every recipe names its sequence at namespace scope, because a sequencer refers t
 **Blink** — the whole strip flashing together.
 
 ```cpp
-static constexpr Sequence kBlink =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+static constexpr auto kBlink =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
 seq.load(kBlink);
 seq.play(now());
@@ -190,7 +191,7 @@ Say what the animation is, then load it, start it and give it some pixels — an
 **Breathe** — same shape, eased fades instead of holds.
 
 ```cpp
-static constexpr Sequence kBreathe = SequenceBuilder{}
+static constexpr auto kBreathe = SequenceBuilder<2>{}
     .fade_to(colors::rgbwhite, 1000, Transition::EaseInOut)
     .fade_to(colors::black,    1000, Transition::EaseInOut)
     .build_const();
@@ -203,7 +204,7 @@ strip.add(Segment(0, kPixels, seq));
 **Comet** — a bright head with a fading tail, running down the strip.
 
 ```cpp
-static constexpr Sequence kComet = SequenceBuilder{}
+static constexpr auto kComet = SequenceBuilder<2>{}
     .hold(colors::rgbwhite, 50)
     .fade_to(colors::black, 450)
     .build_const();
@@ -219,7 +220,7 @@ strip.add(s);
 **Rainbow cycle** — six steps around the hue wheel, spread across the strip and rotating.
 
 ```cpp
-inline constexpr Sequence kRainbow = SequenceBuilder{}
+inline constexpr auto kRainbow = SequenceBuilder<6>{}
     .fade_to(Color::hsv(0x2AAA, 255, 255), 500)   // red   -> yellow
     .fade_to(Color::hsv(0x5555, 255, 255), 500)   //       -> green
     .fade_to(Color::hsv(0x8000, 255, 255), 500)   //       -> cyan
@@ -250,7 +251,7 @@ strip.add(s);
 **Wipe** — green sweeping down a dark strip and staying.
 
 ```cpp
-static constexpr Sequence kWipe = SequenceBuilder{}
+static constexpr auto kWipe = SequenceBuilder<1>{}
     .start_color(colors::black)
     .fade_to(colors::green, 200)
     .landing_color(colors::green)
@@ -270,7 +271,7 @@ The segment is deliberately left in place after it finishes: `landing_color` is 
 **Progress bar** — a sequencer that never runs, whose playhead is the value.
 
 ```cpp
-static constexpr Sequence kProgress = SequenceBuilder{}
+static constexpr auto kProgress = SequenceBuilder<1>{}
     .start_color(colors::black)
     .fade_to(colors::red, 10)
     .landing_color(colors::red)
@@ -324,7 +325,7 @@ static int32_t scatter(uint16_t index, uint16_t /*count*/, int32_t span_q8) {
     return static_cast<int32_t>(hash(index) % static_cast<uint32_t>(span));
 }
 
-static constexpr Sequence kTwinkle = SequenceBuilder{}
+static constexpr auto kTwinkle = SequenceBuilder<2>{}
     .fade_to(colors::rgbwhite, 80)
     .fade_to(colors::black, 1900)
     .build_const();
@@ -344,7 +345,7 @@ strip.add(s);
 static Sequencer breathe_seq;
 static Sequencer alert_seq;
 
-static constexpr Sequence kBackground = SequenceBuilder{}
+static constexpr auto kBackground = SequenceBuilder<2>{}
     .fade_to(colors::blue,  1500, Transition::EaseInOut)
     .fade_to(colors::black, 1500, Transition::EaseInOut)
     .build_const();
@@ -355,7 +356,7 @@ void start_background() {
     strip.add(Segment(0, kPixels, breathe_seq));    // first in the list, painted first
 }
 
-static constexpr Sequence kAlert = SequenceBuilder{}
+static constexpr auto kAlert = SequenceBuilder<2>{}
     .hold(colors::red,   120)
     .hold(colors::black, 120)
     .repeat(3)
