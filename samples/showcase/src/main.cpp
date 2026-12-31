@@ -96,7 +96,7 @@ static void tick(struct k_work*) {
 
 static void enter(size_t next) {
     k_work_cancel_delayable(&tick_work);
-    strip.clear();
+    strip.remove_all();
 
     current = next;
     printk("%u/%u: %s\n", static_cast<unsigned>(current + 1),
@@ -140,7 +140,7 @@ int main() {
     gpio_init_callback(&button_cb, on_button, BIT(button.pin));
     gpio_add_callback(button.port, &button_cb);
 
-    /* The strip's, not an animation's: clear() leaves it as it is. */
+    /* The strip's, not an animation's: remove_all() leaves it as it is. */
     strip.set_brightness(kBrightness);
 
     printk("showcase: %u pixels, %s. The user button advances.\n",

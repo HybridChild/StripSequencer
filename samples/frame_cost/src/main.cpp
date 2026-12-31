@@ -187,7 +187,7 @@ int main() {
     printk("| --- | --: | --: | --: | --: | --: |\n");
 
     for (const Scenario& s : kScenarios) {
-        strip.clear();
+        strip.remove_all();
         const int64_t at = s.setup();
 
         const uint32_t first = render_cycles(at) - overhead;

@@ -111,7 +111,7 @@ TEST_CASE("remove takes every segment its sequencer drives, and keeps the rest i
 }
 #endif
 
-TEST_CASE("clear empties a full list, keeps the brightness, and frees every slot") {
+TEST_CASE("remove_all empties a full list and keeps the brightness") {
     uint8_t buffer[kBytes];
     Strip strip(buffer);
     Sequencer seqs[STRIPSEQ_MAX_SEGMENTS];
@@ -123,7 +123,7 @@ TEST_CASE("clear empties a full list, keeps the brightness, and frees every slot
     for (uint8_t i = 0; i < STRIPSEQ_MAX_SEGMENTS; ++i)
         REQUIRE(strip.add(Segment(0, kPixels, seqs[i])));
     strip.set_brightness(100);
-    strip.clear();
+    strip.remove_all();
 
     CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
     CHECK(strip.brightness() == 100);
@@ -131,7 +131,7 @@ TEST_CASE("clear empties a full list, keeps the brightness, and frees every slot
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
 
-    strip.clear();   /* nothing to remove is not an error */
+    strip.remove_all();   /* nothing to remove is not an error */
     CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
 }
 

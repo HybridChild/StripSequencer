@@ -172,7 +172,7 @@ static void frame(struct k_work*) {
 /* ---- Stage changes ------------------------------------------------------ */
 
 static void enter_stage(size_t next) {
-    strip.clear();
+    strip.remove_all();
 
     stage = next;
     frames = 0;
