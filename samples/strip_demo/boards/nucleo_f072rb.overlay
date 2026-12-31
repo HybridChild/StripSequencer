@@ -17,7 +17,7 @@
  * waits out the driver's one-second timeout and returns -EAGAIN. MISO stays
  * unrouted, so the unused received bytes read as zero.
  *
- * The Zephyr tree needs the patch in zephyr/patches.yml, measured on the
+ * Zephyr v4.5.0 needs the patch in zephyr/patches.yml, measured on the
  * bench: without it, the DMA path enables the SPI before arming the DMA, an
  * enabled master with nothing to send holds MOSI high, and MOSI goes high
  * about 74 us before the first SCK edge, so pixel 0 is always green. With it,
