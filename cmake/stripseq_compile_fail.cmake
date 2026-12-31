@@ -1,8 +1,9 @@
 # What must not build: an invalid sequence given to build_const(), a capacity
-# out of range, mistakes the types refuse, such as copying a strip, an application
-# whose settings are not the library's, and a strip that the Zephyr adapter cannot
-# drive as described. A test case cannot reach any of them, because a file that fails to build cannot also be the file that runs
-# the check.
+# out of range, mistakes the types refuse, such as copying a strip, an
+# application whose settings are not the library's, and a strip that the Zephyr
+# adapter cannot drive as described. A test case cannot reach any of them,
+# because a file that fails to build cannot also be the file that runs the
+# check.
 #
 # So the checks run at configure time instead. try_compile builds a probe from
 # tests/compile_fail/ once per mistake and reports whether it built; one that
