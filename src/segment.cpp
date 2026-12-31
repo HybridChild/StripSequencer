@@ -112,7 +112,7 @@ Sample Segment::sample(int32_t playhead_ms, uint16_t index) const {
 uint32_t Segment::paint(uint8_t* buffer, uint16_t pixel_count, uint8_t brightness,
                         int64_t now_ms) const {
     const uint16_t shown = visible(pixel_count);
-    if (sequencer_ == nullptr || shown == 0)
+    if (shown == 0)
         return hold_forever;
 
     const int32_t playhead = sequencer_->playhead(now_ms);

@@ -24,7 +24,7 @@ static uint8_t buffer[kPixels * Strip::bytes_per_pixel];
 constinit static Strip strip(buffer);
 static Sequencer sequencer;
 static Sequencer overlay;
-static Segment   segment;
+static Segment   segment(0, kPixels, sequencer);
 static SequenceBuf<2> built;
 
 static constexpr auto kComet = SequenceBuilder<2>{}
@@ -65,7 +65,6 @@ extern "C" [[noreturn]] void _start() {
     overlay.load(built);
     overlay.play(clock_ms);
 
-    segment = Segment(0, kPixels, sequencer);
     segment.set_pixel_delay(input);
     segment.set_offset_fn(reversed);
     strip.add(segment);
