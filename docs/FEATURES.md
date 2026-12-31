@@ -140,7 +140,7 @@ Every sequence is allocated at `STRIPSEQ_MAX_STEPS` steps, eight by default, whe
 - **A sequence built at run time** costs RAM, the whole capacity of it.
 - **A sequencer** only refers to its sequence, so its 24 bytes do not change with the capacity.
 
-The capacity is global rather than per sequence, so one sequence that needs sixteen steps sizes every sequence to sixteen. Set it, like the other three options, as described in the [README](../README.md#configuration).
+The capacity is global rather than per sequence, so one sequence that needs sixteen steps sizes every sequence to sixteen. Set it, like the other two options, as described in the [README](../README.md#configuration).
 
 ## Colors
 
@@ -394,9 +394,9 @@ Rendering is a pure function of the segments and `now`: nothing carries over bet
 
 `strip.set_brightness(level)` sets a level from 0 to 255 for everything on the strip, applied during the conversion to 8 bits; 255, the default, leaves colors as they are. It is one knob per strip, so a device with two strips has two independent levels, and there is one place to look when a pixel comes out dimmer than expected.
 
-Brightness scales each channel while it is still 16-bit, and only then does gamma map it to the emitted level, so 128 looks half as bright. The price is at the dim end: with gamma on, channels round to 0 at different levels, so a mixed color shifts hue as it dims, and below 22 even full white is black.
+Brightness scales each channel while it is still 16-bit, and only then does gamma map it to the emitted level, so 128 looks half as bright. The price is at the dim end: channels round to 0 at different levels, so a mixed color shifts hue as it dims, and below 22 even full white is black.
 
-Gamma, on by default, maps the 16-bit channel to the 8-bit output through a 256-byte table with an exponent of 2.5, so a linear fade to black looks linear rather than snapping off near the bottom. `STRIPSEQ_GAMMA=0` converts linearly and links no table. Blends happen before gamma, so with gamma on a fade's midpoint is halfway to the eye.
+Gamma maps the 16-bit channel to the 8-bit output through a 256-byte table with an exponent of 2.5, so a linear fade to black looks linear rather than snapping off near the bottom. Blends happen before gamma, so a fade's midpoint is halfway to the eye.
 
 ## The pixel buffer
 

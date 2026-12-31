@@ -21,7 +21,7 @@ endif()
 # The canonical library
 #
 # Built with no definitions at all, so a consumer gets config.h's declared
-# defaults and can override them from its own build. The five variants below
+# defaults and can override them from its own build. The three variants below
 # are test scaffolding and are deliberately not what gets exported: aliasing one
 # of them would quietly push that variant's PUBLIC definitions onto every
 # consumer, pinning their configuration from inside the library.
@@ -59,7 +59,7 @@ if(PROJECT_IS_TOP_LEVEL)
     # matrix would enforce different rules.
     #
     # -Wundef because the configuration is read with #if: a misspelled
-    # `#if STRIPSEQ_GAMMMA` is 0, and quietly compiles the other variant.
+    # `#if STRIPSEQ_WHITE_CHANEL` is 0, and quietly compiles the other variant.
     set(STRIPSEQ_WARNINGS -Wall -Wextra -Wpedantic -Wshadow
         -Wconversion -Wsign-conversion -Wundef)
 
@@ -121,19 +121,17 @@ if(STRIPSEQ_BUILD_TESTS)
     # header; see the file for why those and no others.
     stripseq_add_spdx_check()
 
-    # Five, not four. The cross product of the two behavioural macros is four,
-    # and `default` is one of them -- called with no definitions at all, so that
-    # config.h's #ifndef values are exercised *as* the defaults. Each of the
-    # others passes only its deviations, for the same reason. The fifth is
-    # `tight`: the capacities are plain constants and do not need their own
-    # cross product, but one cheap variant catches anything that quietly assumes
+    # Three, not two. The one behavioural macro has two settings, and `default`
+    # is one of them -- called with no definitions at all, so that config.h's
+    # #ifndef values are exercised *as* the defaults. Each of the others passes
+    # only its deviations, for the same reason. The third is `tight`: the
+    # capacities are plain constants and do not need a variant for every
+    # combination, but one cheap variant catches anything that quietly assumes
     # 8 -- an off-by-one in the builder's capacity check, or a test with a
     # hardcoded step count. Its values are the most the cookbook needs, Rainbow's
     # six steps and the overlay's two segments, so the recipes run there exactly
     # at capacity rather than not at all.
     stripseq_add_variant(default)
-    stripseq_add_variant(rgbw          STRIPSEQ_WHITE_CHANNEL=1)
-    stripseq_add_variant(nogamma       STRIPSEQ_GAMMA=0)
-    stripseq_add_variant(rgbw_nogamma  STRIPSEQ_WHITE_CHANNEL=1 STRIPSEQ_GAMMA=0)
-    stripseq_add_variant(tight         STRIPSEQ_MAX_STEPS=6 STRIPSEQ_MAX_SEGMENTS=2)
+    stripseq_add_variant(rgbw   STRIPSEQ_WHITE_CHANNEL=1)
+    stripseq_add_variant(tight  STRIPSEQ_MAX_STEPS=6 STRIPSEQ_MAX_SEGMENTS=2)
 endif()

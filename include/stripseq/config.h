@@ -4,18 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Build-time configuration: four knobs, all overridable from the build system.
+/* Build-time configuration: three knobs, all overridable from the build system.
  *
  * Every macro is #ifndef-guarded, which is what lets the Zephyr module in
  * zephyr/CMakeLists.txt translate Kconfig into -D definitions without a single
  * Zephyr-aware line anywhere in include/ or src/.
  *
- * Two of the four change *compiled behaviour* rather than a constant:
- * STRIPSEQ_WHITE_CHANNEL changes sizeof(Color), sizeof(Step) and
- * Strip::bytes_per_pixel; STRIPSEQ_GAMMA changes the output conversion and
- * whether a table is linked. No single compiled artifact represents both
- * settings, which is why the host build compiles the whole library once per
- * combination -- see cmake/stripseq_variant.cmake.
+ * STRIPSEQ_WHITE_CHANNEL changes *compiled behaviour* rather than a constant:
+ * sizeof(Color), sizeof(Step) and Strip::bytes_per_pixel all follow it. No
+ * single compiled artifact represents both settings, which is why the host
+ * build compiles the whole library once for each -- see
+ * cmake/stripseq_variant.cmake.
  *
  * Macros rather than template parameters. For the white channel that is
  * forced: it changes a struct's layout, which a template parameter cannot do
@@ -67,10 +66,6 @@
 
 #ifndef STRIPSEQ_WHITE_CHANNEL
 #define STRIPSEQ_WHITE_CHANNEL 0    /* 1 adds the fourth channel everywhere */
-#endif
-
-#ifndef STRIPSEQ_GAMMA
-#define STRIPSEQ_GAMMA 1            /* 1 links the correction table (~256 bytes) */
 #endif
 
 #endif  /* STRIPSEQ_CONFIG_H_ */

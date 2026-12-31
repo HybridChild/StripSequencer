@@ -51,7 +51,7 @@ The curve has a price, and it is all at the dark end. It is steep near the top a
 
 Inputs 1 to 21 all emit 0 under 2.5. That is not the table being wasteful: emitted byte 1 is the dimmest light the pixel can make, and those written values ask for less. **The bottom of a perceptual scale is below the bottom of an 8-bit linear one**, and no curve can put light there. A higher exponent spreads the visible range more evenly to the eye and loses more of the darkest levels to doing so.
 
-`STRIPSEQ_GAMMA=0` removes the table. Then written values *are* emitted light, divided by 256, and fades snap off again — which is a fair choice for an application that wants the bytes it wrote, and the reason the table is optional.
+Without a table, written values would *be* emitted light, divided by 256, and fades would snap off again. The library has no switch for that, so its output is wrong for a chip or driver that applies a curve of its own: every level would be bent twice.
 
 ## 4. Sixteen bits in, eight out
 
@@ -59,7 +59,7 @@ Inside the library a channel is sixteen bits; on the wire it is eight. The extra
 
 They are for **arithmetic**, not output. A fade that runs for a minute computes a color every frame, each a blend of two others, and in a ColorFn a blend of blends. At eight bits every one of those rounds to a whole level, the errors accumulate, and a slow fade moves in visible stairs. At sixteen the rounding happens 256 times finer, and only once at the end does the value meet the wire's resolution. `Color::rgb8()` scales by 257 rather than shifting by eight so that 255 widens to exactly 65535 — the "exact at both ends" argument from [`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §5, applied to widening.
 
-So the conversion spends the extra bits by design. The gamma table is indexed by the **top byte** of the channel, and that does cost something, which is worth stating exactly. The 256 indices reach 173 distinct emitted bytes (§3). A table indexed by all sixteen bits would reach all 256: the 83 it skips are 17 at the dark end and 66 in the bright half, where the curve is steep and one written level spans two or three emitted bytes — 250, 253, 255 at the very top. What those bytes would add is steps finer than one written level, and a written level is already an even 1/255 to the eye, so the table caps the strip at 256 even-looking levels rather than at 256 emitted bytes. Reaching the rest would take a 64 KB table, or interpolation between entries for every channel of every pixel. `convert()` and `encode()` in `src/color.cpp` are the whole of the cheap version: shift, then look up.
+So the conversion spends the extra bits by design. The gamma table is indexed by the **top byte** of the channel, and that does cost something, which is worth stating exactly. The 256 indices reach 173 distinct emitted bytes (§3). A table indexed by all sixteen bits would reach all 256: the 83 it skips are 17 at the dark end and 66 in the bright half, where the curve is steep and one written level spans two or three emitted bytes — 250, 253, 255 at the very top. What those bytes would add is steps finer than one written level, and a written level is already an even 1/255 to the eye, so the table caps the strip at 256 even-looking levels rather than at 256 emitted bytes. Reaching the rest would take a 64 KB table, or interpolation between entries for every channel of every pixel. `convert()` in `src/color.cpp` is the whole of the cheap version: shift, then look up.
 
 ## 5. Where the brightness knob goes
 
@@ -80,13 +80,13 @@ That would settle it, except for what happens at the dim end. A knob even to the
 
 And below level 22, even full white is black, because 22 is the first written value the curve lights (§3). Scaling after the curve keeps the hue to much lower settings, because it divides the light directly and keeps it in the upper bytes for longer — and gives up the even knob to do it.
 
-Neither order escapes this. **A knob that is even to the eye needs light levels finer than one byte at the dim end, and the wire does not have them.** The order decides which property gives way. This library applies brightness before the curve, so the knob is even and the dim end is coarse; the comment on `to_bytes()` in `src/color_internal.h` records that choice beside its cost. Without the table the two orders differ only in rounding.
+Neither order escapes this. **A knob that is even to the eye needs light levels finer than one byte at the dim end, and the wire does not have them.** The order decides which property gives way. This library applies brightness before the curve, so the knob is even and the dim end is coarse; the comment on `to_bytes()` in `src/color_internal.h` records that choice beside its cost. With a linear output the two orders would differ only in rounding.
 
 ## 6. Which space a blend happens in
 
-`Color::lerp()` blends each channel in the written space, before the curve. With gamma on, that space is roughly even to the eye, so a fade from black to white reaches its midpoint looking half as bright, which is what a fade should do. Its midpoint emits only 18 % of the light.
+`Color::lerp()` blends each channel in the written space, before the curve. That space is roughly even to the eye, so a fade from black to white reaches its midpoint looking half as bright, which is what a fade should do. Its midpoint emits only 18 % of the light.
 
-That is not how light mixes physically. Two lights at half power each, overlapped, emit their average; a physically correct blend would happen after the curve, in emitted light, and would look too bright too soon. For colors on a strip — fades, ramps, gradients a person watches — blending where the eye is even is the useful choice, and it is free, because the written space is where the values already are. A ColorFn that calls `lerp()` inherits it automatically. In a build without the table the written space *is* light, and a blend is the physical one.
+That is not how light mixes physically. Two lights at half power each, overlapped, emit their average; a physically correct blend would happen after the curve, in emitted light, and would look too bright too soon. For colors on a strip — fades, ramps, gradients a person watches — blending where the eye is even is the useful choice, and it is free, because the written space is where the values already are. A ColorFn that calls `lerp()` inherits it automatically. Without the curve the written space would *be* light, and a blend the physical one.
 
 ## 7. HSV as a hexagon in integers
 
@@ -250,24 +250,7 @@ arm-none-eabi-nm -C -S --size-sort build-cross/CMakeFiles/stripseq.dir/src/color
 00000000 00000100 r stripseq::(anonymous namespace)::gamma
 ```
 
-Then the host library, built with and without the table:
-
-```sh
-./scripts/build.sh > /dev/null
-for v in default nogamma; do echo "== $v"; nm -C build/libstripseq_$v.a | grep -i 'gamma\|to_bytes'; done
-```
-
-```
-== default
-00000000000000cc s stripseq::(anonymous namespace)::gamma
-0000000000000000 T stripseq::to_bytes(stripseq::Color, unsigned char, unsigned char*)
-                 U stripseq::to_bytes(stripseq::Color, unsigned char, unsigned char*)
-== nogamma
-0000000000000000 T stripseq::to_bytes(stripseq::Color, unsigned char, unsigned char*)
-                 U stripseq::to_bytes(stripseq::Color, unsigned char, unsigned char*)
-```
-
-**Proves:** on the target the table is exactly 0x100 = 256 bytes of read-only data (`r`), and `make_gamma_table()`, with its 64-bit products, is not in the object at all — `consteval` ran it inside the compiler. With `STRIPSEQ_GAMMA=0` the table does not exist, and `to_bytes()` is the only symbol left: defined (`T`) by `color.cpp` and called (`U`) from `segment.cpp`.
+**Proves:** on the target the table is exactly 0x100 = 256 bytes of read-only data (`r`), and `make_gamma_table()`, with its 64-bit products, is not in the object at all — `consteval` ran it inside the compiler. The only code is `to_bytes()`, with `convert()` compiled into it.
 
 ### Exercise 4 — A sextant width that does not divide
 
@@ -387,10 +370,10 @@ An addressable LED emits light in proportion to its byte, because the byte is a 
 
 ## 11. Where to go next
 
-- **`src/color.cpp`** — `make_gamma_table()`, `encode()`, `convert()` and `to_bytes()`: §3–§5 in about forty lines.
+- **`src/color.cpp`** — `make_gamma_table()`, `convert()` and `to_bytes()`: §3–§5 in about forty lines.
 - **`include/stripseq/color.h`** — `Color::hsv()`, §7 as written, and `Color::lerp()`, whose comment says which space it blends in.
 - **`tests/color.cpp` and `tests/convert.cpp`** — the sweep behind §7's bound, and the double-precision oracle behind Exercise 5.
 - **[`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §7** — how the table is rounded exactly with no floating point, and why the exponent is limited to what fits in 64 bits.
 - **[`constant-initialisation-guide.md`](constant-initialisation-guide.md) §4** — what `consteval` promises, which is why Exercise 3 finds a table and no generator.
 - **`src/color_internal.h`** — `to_bytes()`, with the order of brightness and gamma recorded beside it, cost included.
-- **`docs/DESIGN.md`, "Supporting decisions"** — why gamma is optional and on by default, why brightness belongs to the strip, and why white is never derived.
+- **`docs/DESIGN.md`, "Supporting decisions"** — why gamma is always applied, why brightness belongs to the strip, and why white is never derived.

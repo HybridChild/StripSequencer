@@ -2,7 +2,7 @@
 
 *A from-first-principles guide to how a test framework and a test runner divide the work, using doctest and CTest.*
 
-This is a teaching document, not project documentation. It explains what a C++ test framework actually does, why CTest is a separate layer that knows nothing about your framework, what test *discovery* buys over the naive wiring, how to find out what a passing suite does not see, and how to test a function whose inputs are too many to choose by hand. The running example is this repository's suite: one set of test cases compiled into five differently configured binaries, and reported by CTest as one independent result per case per configuration. It assumes [`build-variants-guide.md`](build-variants-guide.md) for where the five come from.
+This is a teaching document, not project documentation. It explains what a C++ test framework actually does, why CTest is a separate layer that knows nothing about your framework, what test *discovery* buys over the naive wiring, how to find out what a passing suite does not see, and how to test a function whose inputs are too many to choose by hand. The running example is this repository's suite: one set of test cases compiled into three differently configured binaries, and reported by CTest as one independent result per case per configuration. It assumes [`build-variants-guide.md`](build-variants-guide.md) for where the three come from.
 
 **The shape of this document:**
 
@@ -58,9 +58,9 @@ That is the whole contract. `add_test(NAME foo COMMAND some_program --flag)` reg
 
 So there are two obvious ways to connect the layers, and the difference matters:
 
-**One test per binary.** `add_test(NAME tests_rgbw COMMAND tests_rgbw)` — the binary runs all its cases and exits non-zero if any failed. Simple, and this repo would report *five* results, one per binary, however many cases each holds: a failure tells you the `rgbw` binary failed, and you read its output to find out which case. Under `ctest -j` you get five parallel jobs at most, each internally serial.
+**One test per binary.** `add_test(NAME tests_rgbw COMMAND tests_rgbw)` — the binary runs all its cases and exits non-zero if any failed. Simple, and this repo would report *three* results, one per binary, however many cases each holds: a failure tells you the `rgbw` binary failed, and you read its output to find out which case. Under `ctest -j` you get three parallel jobs at most, each internally serial.
 
-**One test per case.** Register every case as its own command line, invoking the binary with a filter that selects exactly that case. Five times as many results as there are cases, as many parallel jobs, and a failure names itself. The cost is that somebody has to enumerate the cases — which is what discovery does.
+**One test per case.** Register every case as its own command line, invoking the binary with a filter that selects exactly that case. Three times as many results as there are cases, as many parallel jobs, and a failure names itself. The cost is that somebody has to enumerate the cases — which is what discovery does.
 
 ## 4. What `doctest_discover_tests` actually does
 
@@ -82,11 +82,11 @@ That is the whole magic: an ordinary `add_test`, with an ordinary command line, 
 
 Two consequences follow from *when* it runs. Because listing happens at build time, a newly added test case appears in `ctest` only after a build — not after a mere reconfigure. And because it runs the binary, discovery needs a binary that can run on the build machine: a cross-compiled test suite cannot be discovered this way, which is one more reason this project's tests are host tests.
 
-## 5. Why the suite is compiled five times
+## 5. Why the suite is compiled three times
 
 The tests include the library's headers. The headers are what `STRIPSEQ_WHITE_CHANNEL` changes. Therefore there is no such thing as a configuration-neutral test binary: a test compiled against a six-byte `Color` cannot meaningfully exercise a library built with an eight-byte one — and, as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6 shows, it will link cleanly anyway and lie to you.
 
-So the cost is inherent: five configurations means five compiles of every test file. It cannot be shared, only made cheap — and that is what drives the framework choice. A header-only framework with no separate build and a fast-compiling header is worth more here than a feature-rich one, because its compile time is multiplied by the number of variants and paid on every incremental build. This is a specific instance of a general point: **the right tool depends on the shape of the build, not only on the tool's features.**
+So the cost is inherent: three configurations means three compiles of every test file. It cannot be shared, only made cheap — and that is what drives the framework choice. A header-only framework with no separate build and a fast-compiling header is worth more here than a feature-rich one, because its compile time is multiplied by the number of variants and paid on every incremental build. This is a specific instance of a general point: **the right tool depends on the shape of the build, not only on the tool's features.**
 
 ## 6. One header per translation unit, and what it does not prove
 
@@ -189,7 +189,7 @@ Twelve, all on the host.
 ctest --test-dir build -N -R '^rgbw:'
 ```
 
-The binary lists its cases by their real names and knows nothing about CTest. CTest lists the same number of *tests*, each named `rgbw:` plus a case's name, and knows nothing about doctest — only that many command lines it can run. The last line of each listing is the count; they match, and `ctest -N` with no filter shows about five times as many, one set per variant.
+The binary lists its cases by their real names and knows nothing about CTest. CTest lists the same number of *tests*, each named `rgbw:` plus a case's name, and knows nothing about doctest — only that many command lines it can run. The last line of each listing is the count; they match, and `ctest -N` with no filter shows about three times as many, one set per variant.
 
 **Proves:** the framework collects and runs cases; the runner runs processes. Discovery is the translation between them, and neither side depends on the other's existence.
 
@@ -221,22 +221,20 @@ CHECK(Strip::bytes_per_pixel == 3u);
 ./scripts/build.sh && ./scripts/test.sh default -R 'a pixel takes'
 ```
 
-The `-R` filter, passed through to `ctest`, narrows the run to the one case's five results; without it the same two failures appear among every case in every configuration.
+The `-R` filter, passed through to `ctest`, narrows the run to the one case's three results; without it the same failure appears among every case in every configuration.
 
 ```
-1/5 Test #…: rgbw:a pixel takes four bytes with the white channel and three without ...........***Failed
-2/5 Test #…: nogamma:a pixel takes four bytes with the white channel and three without ........   Passed
-3/5 Test #…: rgbw_nogamma:a pixel takes four bytes with the white channel and three without ...***Failed
-4/5 Test #…: default:a pixel takes four bytes with the white channel and three without ........   Passed
-5/5 Test #…: tight:a pixel takes four bytes with the white channel and three without ..........   Passed
-60% tests passed, 2 tests failed out of 5
+1/3 Test #…: rgbw:a pixel takes four bytes with the white channel and three without ......***Failed
+2/3 Test #…: default:a pixel takes four bytes with the white channel and three without ...   Passed
+3/3 Test #…: tight:a pixel takes four bytes with the white channel and three without .....   Passed
+67% tests passed, 1 tests failed out of 3
 ```
 
 The test numbers depend on how many cases the suite holds, and the order on `-j`.
 
-**Revert it.** Note what the summary gives you without opening any log: which case, and that it is exactly the two RGBW configurations — so the bug is about the white channel and not about gamma or capacity.
+**Revert it.** Note what the summary gives you without opening any log: which case, and that it is exactly the RGBW configuration — so the bug is about the white channel and not about capacity.
 
-**Proves:** the prefix turns a configuration-dependent failure into a diagnosis. With one test per binary you would have seen "2 of 5 binaries failed" and gone reading output to learn the same thing.
+**Proves:** the prefix turns a configuration-dependent failure into a diagnosis. With one test per binary you would have seen "1 of 3 binaries failed" and gone reading output to learn the same thing.
 
 ### Exercise 4 — Break a header's self-sufficiency
 
@@ -584,7 +582,7 @@ A test framework and a test runner solve different problems, and the seam betwee
 
 ## 12. Where to go next
 
-- **[`build-variants-guide.md`](build-variants-guide.md)** — where the five binaries come from, and why the tests cannot be shared between them.
+- **[`build-variants-guide.md`](build-variants-guide.md)** — where the three binaries come from, and why the tests cannot be shared between them.
 - **[`dependencies-guide.md`](dependencies-guide.md)** — how `doctest::doctest` reaches the build in the first place, and where `doctest_discover_tests` is defined.
 - **`tests/layout.cpp`** — cases that check the build system rather than the code: that each variant's definitions reached the tests, that a knob a variant leaves unset has `config.h`'s documented default, and that a strip can be declared `constinit`.
 - **`cmake/stripseq_compile_fail.cmake` and `tests/compile_fail/build_const.cpp`** — §7 in full: about eighty lines of CMake and one probe file with nine cases, then the same pattern once more for `config.h`'s capacity range.

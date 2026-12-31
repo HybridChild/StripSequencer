@@ -1,5 +1,5 @@
 # The module compiles the core's own source list and translates Kconfig into
-# the four macros config.h already reads. config.h guards each macro with
+# the three macros config.h already reads. config.h guards each macro with
 # #ifndef, so nothing in include/ or src/ knows it is inside Zephyr.
 #
 # Beside the core it carries the one piece of Zephyr code in the repository,
@@ -21,6 +21,5 @@ if(CONFIG_STRIPSEQ)
   zephyr_compile_definitions(
     STRIPSEQ_MAX_STEPS=${CONFIG_STRIPSEQ_MAX_STEPS}
     STRIPSEQ_MAX_SEGMENTS=${CONFIG_STRIPSEQ_MAX_SEGMENTS}
-    STRIPSEQ_WHITE_CHANNEL=$<BOOL:${CONFIG_STRIPSEQ_WHITE_CHANNEL}>
-    STRIPSEQ_GAMMA=$<BOOL:${CONFIG_STRIPSEQ_GAMMA}>)
+    STRIPSEQ_WHITE_CHANNEL=$<BOOL:${CONFIG_STRIPSEQ_WHITE_CHANNEL}>)
 endif()

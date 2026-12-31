@@ -2,7 +2,7 @@
 
 *A from-first-principles guide to the CMake keyword that decides what your build tells the builds that depend on it.*
 
-This is a teaching document, not project documentation. It explains what a CMake target really is, what the three keywords `PRIVATE`, `PUBLIC` and `INTERFACE` control, and why one of them causes a bug that neither the compiler nor the linker can see. It uses this repository — a small C++ library built five times over — as its running example, but nothing here is specific to it: the same rules govern every CMake project.
+This is a teaching document, not project documentation. It explains what a CMake target really is, what the three keywords `PRIVATE`, `PUBLIC` and `INTERFACE` control, and why one of them causes a bug that neither the compiler nor the linker can see. It uses this repository — a small C++ library built three times over — as its running example, but nothing here is specific to it: the same rules govern every CMake project.
 
 **The shape of this document:**
 

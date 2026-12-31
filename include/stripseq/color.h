@@ -129,8 +129,8 @@ struct Color {
      * ColorFn is the one place outside the library that needs it. Covers all
      * channels, w included. t: 0 = a, 65535 = b. Works in the same 16-bit
      * space the sequence does, the one colors are written in; gamma maps it to
-     * emitted light later, at the 8-bit conversion. So with gamma on, a blend's
-     * midpoint is halfway to the eye rather than halfway in light.
+     * emitted light later, at the 8-bit conversion. So a blend's midpoint is
+     * halfway to the eye rather than halfway in light.
      *
      * Each channel is (a * (65535 - t) + b * t) / 65535, in uint32_t -- the
      * largest the numerator can be is 65535^2, which fits, and is exactly the

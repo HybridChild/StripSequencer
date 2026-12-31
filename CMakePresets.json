@@ -5,7 +5,7 @@
     {
       "name": "default",
       "displayName": "Host",
-      "description": "The library, the five variants and their tests, with whatever compiler CXX names or the system's default. The tree clangd and the tests read.",
+      "description": "The library, the three variants and their tests, with whatever compiler CXX names or the system's default. The tree clangd and the tests read.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build"
     },
