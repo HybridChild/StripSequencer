@@ -16,7 +16,7 @@
  * Neither holds any state or references any hardware, and a sequence can be
  * built at compile time (SequenceBuilder::build_const) or at run time (build).
  *
- * The mechanism is docs/DESIGN.md, "A sequence is a lookup table, not a tape".
+ * The mechanism is docs/DESIGN.md, "A sequence is a lookup table".
  */
 
 #ifndef STRIPSEQ_SEQUENCE_H_
@@ -72,9 +72,11 @@ constexpr uint16_t ease(Transition kind, uint16_t t) {
  * so understating it wastes frames and overstating it drops them.
  *
  *   0             changing continuously -- mid-fade. Asks for frame rate.
- *   n             this exact color holds for n ms, then something changes.
- *   hold_forever  it never changes again: a paused sequencer, or a finite
- *                 sequence resting on its start or landing color.
+ *   n             this exact color holds for n ms, and then the step ends. The
+ *                 next one may show the same color.
+ *   hold_forever  it never changes again, as on a finite sequence past its end.
+ *                 Never a way to say that nothing is playing: the strip adds
+ *                 that itself, from the sequencer.
  *
  * It costs the built-in lookup nothing, because finding the step containing the
  * playhead already yields that step's end. */
