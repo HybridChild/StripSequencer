@@ -27,3 +27,29 @@ What one `Strip::render()` over 60 pixels takes, in CPU cycles. [`tools/frame_co
 | rainbow | 15368 | 15224 | 15239 | 253 | 31.71 |
 | longest | 17990 | 17812 | 17827 | 296 | 37.10 |
 | overlay | 28393 | 28291 | 28293 | 471 | 58.93 |
+
+## nucleo_f072rb, RGB
+
+48 MHz, GCC 14.3.0 at -Os, Zephyr 4.5.99
+
+| Scenario | First call | Warm, least | Warm, most | Per pixel | Warm, us |
+| --- | --: | --: | --: | --: | --: |
+| hold | 23256 | 23256 | 23256 | 387 | 484.50 |
+| fade | 43836 | 43836 | 43836 | 730 | 913.25 |
+| comet | 43482 | 43482 | 43482 | 724 | 905.87 |
+| rainbow | 47586 | 47586 | 47586 | 793 | 991.37 |
+| longest | 56016 | 56016 | 56016 | 933 | 1167.00 |
+| overlay | 88868 | 88868 | 88868 | 1481 | 1851.41 |
+
+## nucleo_f072rb, RGBW
+
+48 MHz, GCC 14.3.0 at -Os, Zephyr 4.5.99
+
+| Scenario | First call | Warm, least | Warm, most | Per pixel | Warm, us |
+| --- | --: | --: | --: | --: | --: |
+| hold | 24392 | 24392 | 24392 | 406 | 508.16 |
+| fade | 47372 | 47372 | 47374 | 789 | 986.91 |
+| comet | 46632 | 46632 | 46632 | 777 | 971.50 |
+| rainbow | 50922 | 50922 | 50922 | 848 | 1060.87 |
+| longest | 59072 | 59072 | 59072 | 984 | 1230.66 |
+| overlay | 94494 | 94494 | 94494 | 1574 | 1968.62 |
