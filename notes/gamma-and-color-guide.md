@@ -376,4 +376,4 @@ An addressable LED emits light in proportion to its byte, because the byte is a 
 - **[`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §7** — how the table is rounded exactly with no floating point, and why the exponent is limited to what fits in 64 bits.
 - **[`constant-initialisation-guide.md`](constant-initialisation-guide.md) §4** — what `consteval` promises, which is why Exercise 3 finds a table and no generator.
 - **`src/color_internal.h`** — `to_bytes()`, with the order of brightness and gamma recorded beside it, cost included.
-- **`docs/DESIGN.md`, "Supporting decisions"** — why gamma is always applied, why brightness belongs to the strip, and why white is never derived.
+- **`docs/DESIGN.md`, "Color" and "The strip"** — why gamma is always applied, why brightness belongs to the strip, and why white is never derived.

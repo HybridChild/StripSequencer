@@ -9,8 +9,8 @@
  *
  * Nothing stores a playhead that has to be advanced: while playing, the
  * sequencer keeps the instant its position was 0 and derives the playhead from
- * the clock on every call. A stored playhead advanced each frame would be the
- * tape model docs/DESIGN.md rejects.
+ * the clock on every call. Never store one and advance it each frame: it would
+ * drift by every frame that comes late.
  *
  * One bit, not a state machine, because every extra state is derivable.
  * Complete is the playhead past the sequence's end -- and the wrong signal

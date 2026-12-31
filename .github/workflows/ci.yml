@@ -1,4 +1,4 @@
-# Every phase ends green, and this is what says so.
+# Every change ends green, and this is what says so.
 #
 # Two axes only. The variants are *not* a matrix axis: one configure produces
 # all three libraries and all three test binaries in the same tree, and

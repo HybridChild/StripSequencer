@@ -209,7 +209,7 @@ constexpr Color blend = Color::lerp(amber, deep, 32768);    // halfway from ambe
 
 For strips with a white LED in every pixel, such as the SK6812 RGBW, build with [`STRIPSEQ_WHITE_CHANNEL`](../README.md#configuration). A `Color` then has a fourth channel, set with `Color::rgbw(r, g, b, w)`, and every fade includes it. `Color::rgbw(0, 0, 0, 65535)` is the white LED alone.
 
-All other functions leave white at 0. `colors::rgbwhite` is white mixed from the other three, and works in every build. To move the common part of a color over to the white LED, do it on the colors you build, since the right amount [depends on the strip](DESIGN.md#supporting-decisions).
+All other functions leave white at 0. `colors::rgbwhite` is white mixed from the other three, and works in every build. To move the common part of a color over to the white LED, do it on the colors you build, since the right amount [depends on the strip](DESIGN.md#color).
 
 An RGB strip in an RGBW build leaves white at 0, and its driver code has to skip the fourth byte.
 

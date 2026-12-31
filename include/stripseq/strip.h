@@ -113,8 +113,8 @@ public:
 
     /* Paints every segment into the buffer and returns when to come back: the
      * smallest hold across every pixel of every segment. 0 = call again at your
-     * frame rate, n = nothing changes for n ms, hold_forever = nothing on this
-     * strip will ever change again. */
+     * frame rate, n = nothing changes for n ms, hold_forever = nothing changes
+     * until a control call: play(), seek(), add() and the rest. */
     uint32_t render(int64_t now_ms);
     template <wrapping_tick T> uint32_t render(T) = delete;
 
