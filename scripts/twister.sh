@@ -12,6 +12,9 @@
 # platforms, and filters them all away. Twister makes warnings errors unless
 # told otherwise, which is what a green build here means.
 #
+# --clobber-output replaces the previous run's tree. Twister's default is to
+# rename it to build-twister.1, .2 and so on, and never delete one.
+#
 # scripts/sample-build.sh stays the way to build one image to flash.
 #
 # ZEPHYR_WORKSPACE= points it elsewhere, which is how CI uses it.
@@ -32,4 +35,4 @@ export ZEPHYR_BASE="$WORKSPACE/zephyr"
 
 # west finds its workspace from the current directory.
 cd "$WORKSPACE"
-exec west twister -T "$REPO/samples" -T "$REPO/tools/frame_cost" -T "$REPO/tests/docs_on_zephyr" -G -b -O "$REPO/build-twister" --inline-logs "$@"
+exec west twister -T "$REPO/samples" -T "$REPO/tools/frame_cost" -T "$REPO/tests/docs_on_zephyr" -G -b -O "$REPO/build-twister" --clobber-output --inline-logs "$@"

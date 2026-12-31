@@ -8,15 +8,18 @@
 # Only ignored files are touched, and only those the paths below name. Never
 # widen this to a bare `git clean -X`: notes/ is ignored too, and nothing can
 # build it again.
+#
+# The f is doubled because the host trees hold doctest as a git checkout, under
+# _deps/, and git clean skips a nested repository when given only one.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 if [[ "${1:-}" == "-n" ]]; then
-    MODE=-n
+    MODE=-nff
 else
-    MODE=-f
+    MODE=-ff
 fi
 
 git -C "$REPO" clean "$MODE" -d -X -- 'build*' .cache compile_commands.json

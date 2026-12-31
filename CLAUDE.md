@@ -50,7 +50,10 @@ scripts/twister.sh                             # Zephyr; ZEPHYR_WORKSPACE points
 scripts/ci-local                               # all of the above as CI runs it, and the sanitizers; or name the steps
 tools/footprint/footprint.sh                   # flash and object sizes
 tools/frame_cost/frame_cost.sh                 # cycles per frame, on the board attached; -b names another
+scripts/clean.sh                               # delete every build tree; -n lists them and deletes nothing
 ```
+
+**Don't let old build trees pile up.** Each preset, CI step, sample and board has a `build-*` tree of its own. When work is finished and trees nobody needs are lying around, run `scripts/clean.sh`. It takes all of them, so rebuild before the next `scripts/test.sh`, `scripts/sample-flash.sh` or `scripts/ide-index.sh`.
 
 The figures in README.md are copied by hand from the reports, so a change that moves them reruns the tool and updates both.
 
