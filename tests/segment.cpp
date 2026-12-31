@@ -90,14 +90,23 @@ void record(Segment s) {
     strip.render(0);
 }
 
+/* A sequence, and what a test has to know about it that it does not say. */
+struct Timeline {
+    const char* name;
+    Sequence    sequence;
+    int64_t     loop_ms;   /* 0 if it is finite */
+};
+constexpr Timeline kWipe{"wipe", wipe, 0};
+constexpr Timeline kThreeColors{"three_colors", three_colors, 0};
+constexpr Timeline kEndless777{"endless_777", endless_777, 777};
+
 /* What a pixel at `position` shows, worked out in int64_t rather than through
  * the narrowed playhead: modulo the loop for an endless sequence, and pinned to
  * either end of int32_t for a finite one, which is past both of its ends. */
-Color shown_at(Sequence s, int64_t position) {
-    if (s.total_duration_ms() == hold_forever) {
-        const int64_t loop = s.loop_duration_ms();
-        return s.at(static_cast<int32_t>(((position % loop) + loop) % loop)).color;
-    }
+Color shown_at(const Timeline& t, int64_t position) {
+    const Sequence s = t.sequence;
+    if (t.loop_ms != 0)
+        return s.at(static_cast<int32_t>(((position % t.loop_ms) + t.loop_ms) % t.loop_ms)).color;
     const int64_t pinned = position > INT32_MAX ? INT32_MAX
                          : position < INT32_MIN ? INT32_MIN
                                                 : position;
@@ -263,12 +272,12 @@ TEST_CASE("a negative delay is the mirror image of the positive one, in every fr
      * either side of it, so an index counted along the strip would show. */
     constexpr uint16_t first = 2;
     constexpr uint16_t count = 7;
-    for (const Sequence s : {Sequence(wipe), Sequence(three_colors), Sequence(endless_777)}) {
+    for (const Timeline& timeline : {kWipe, kThreeColors, kEndless777}) {
         for (int32_t total : {4, 100, 210}) {
-            CAPTURE(s.total_duration_ms());
+            CAPTURE(timeline.name);
             CAPTURE(total);
             Sequencer seq;
-            seq.load(s);
+            seq.load(timeline.sequence);
             seq.play(0);
 
             Segment forward(first, count, seq);
@@ -294,7 +303,7 @@ TEST_CASE("a negative delay is the mirror image of the positive one, in every fr
                                        Strip::bytes_per_pixel));
                 }
             }
-            CHECK(strip_b.finished(seq, 1180) == (s.total_duration_ms() != hold_forever));
+            CHECK(strip_b.finished(seq, 1180) == (timeline.loop_ms == 0));
         }
     }
 }
@@ -304,14 +313,14 @@ TEST_CASE("the largest stagger at either end of the sequencer's range is exact")
      * arithmetic it checks. Signed overflow wraps silently wherever UBSan is
      * not watching, and a stagger that overflowed would still paint
      * something, just not this. */
-    for (const Sequence s : {Sequence(endless_777), Sequence(three_colors)}) {
+    for (const Timeline& timeline : {kEndless777, kThreeColors}) {
         for (int32_t sought : {INT32_MAX, INT32_MAX - 3, INT32_MIN, INT32_MIN + 3}) {
             for (int32_t delay : {INT32_MAX, INT32_MIN}) {   /* clamped to the largest */
-                CAPTURE(s.total_duration_ms());
+                CAPTURE(timeline.name);
                 CAPTURE(sought);
                 CAPTURE(delay);
                 Sequencer seq;
-                seq.load(s);
+                seq.load(timeline.sequence);
                 seq.seek(sought);
                 Segment seg(0, kPixels, seq);
                 seg.set_pixel_delay(delay);
@@ -322,7 +331,7 @@ TEST_CASE("the largest stagger at either end of the sequencer's range is exact")
                     CAPTURE(i);
                     const int64_t lag = (delay < 0 ? kPixels - 1 - i : i) *
                                         (largest_lag_ms / (kPixels - 1));
-                    CHECK(shows(buffer, i, shown_at(s, int64_t{sought} - lag)));
+                    CHECK(shows(buffer, i, shown_at(timeline, int64_t{sought} - lag)));
                 }
             }
         }

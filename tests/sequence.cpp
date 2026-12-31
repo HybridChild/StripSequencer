@@ -55,8 +55,6 @@ TEST_CASE("an empty sequence is black, forever, at every playhead") {
             CHECK(s.at(p).color == colors::black);
             CHECK(s.at(p).hold_ms == hold_forever);
         }
-        CHECK(s.loop_duration_ms() == 0);
-        CHECK(s.total_duration_ms() == hold_forever);   /* endless, by default */
     }
 }
 
@@ -96,24 +94,8 @@ TEST_CASE("a Sequence shows what is rebuilt into its storage, and a copy of it d
     REQUIRE(SequenceBuilder<1>{}.hold(colors::blue, 700).build(storage) == Error::None);
     for (const Sequence& each : {s, copy}) {
         CHECK(each.at(0).color == colors::blue);
-        CHECK(each.loop_duration_ms() == 700);
+        CHECK(each.at(0).hold_ms == 700);
     }
-}
-
-/* ------------------------------------------------------------------------ */
-/* Durations                                                                 */
-/* ------------------------------------------------------------------------ */
-
-TEST_CASE("loop and total durations") {
-    const auto steps = SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 300);
-
-    const auto endless = built(steps);
-    CHECK(Sequence(endless).loop_duration_ms() == 800);
-    CHECK(Sequence(endless).total_duration_ms() == hold_forever);
-
-    const auto thrice = built(SequenceBuilder{steps}.repeat(3));
-    CHECK(Sequence(thrice).loop_duration_ms() == 800);
-    CHECK(Sequence(thrice).total_duration_ms() == 2400);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -164,8 +146,7 @@ TEST_CASE("endless: shifting a playhead by whole loops changes nothing") {
                                  .hold(colors::red, 70)
                                  .fade_to(colors::blue, 130)
                                  .fade_to(colors::green, 300, Transition::EaseInOut));
-    const int32_t loop = static_cast<int32_t>(Sequence(s).loop_duration_ms());
-    REQUIRE(loop == 500);
+    constexpr int32_t loop = 70 + 130 + 300;
 
     for (int32_t p = 0; p < loop; ++p) {
         for (int32_t k : {-4'000'000, -3, -1, 1, 2, 4'000'000}) {
@@ -290,7 +271,6 @@ TEST_CASE("finite with repeats: only the first pass starts from start_color") {
                                  .fade_to(red_only, 100)
                                  .fade_to(colors::black, 100)
                                  .repeat(2));
-    REQUIRE(Sequence(s).total_duration_ms() == 400);
 
     CHECK(s.at(0).color == colors::green);   /* pass 1, from start_color */
     CHECK(s.at(50).color.g == 32768);
@@ -422,7 +402,6 @@ void check_capacity() {
         b.hold(colors::red, 10);
     SequenceBuf<N> full;
     REQUIRE(b.build(full) == Error::None);
-    CHECK(Sequence(full).loop_duration_ms() == uint32_t{N} * 10);
     CHECK(full.at(N * 10 - 1).hold_ms == 1);   /* the last step is there, and read */
 
     b.hold(colors::red, 10);
@@ -481,7 +460,6 @@ TEST_CASE("finite, a sequence of 0 ms is a clean edge at zero") {
                                  .start_color(colors::blue)
                                  .hold(colors::red, 0)
                                  .repeat(3));
-    CHECK(Sequence(s).total_duration_ms() == 0);
     CHECK(s.at(-1).color == colors::blue);
     CHECK(s.at(-1).hold_ms == 1);
     CHECK(s.at(0).color == colors::red);       /* landed: the last step's color */
@@ -502,7 +480,7 @@ TEST_CASE("a failed build leaves its output untouched") {
     auto s = built(SequenceBuilder<1>{}.hold(colors::red, 500));
     CHECK(SequenceBuilder<1>{}.fade_to(colors::blue, 0).build(s) == Error::ZeroDurationFade);
     CHECK(s.at(0).color == colors::red);
-    CHECK(Sequence(s).loop_duration_ms() == 500);
+    CHECK(s.at(0).hold_ms == 500);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -552,28 +530,35 @@ TEST_CASE("a sequence at the limit answers correctly at its far end") {
                                  .hold(colors::blue, limit / 2)
                                  .repeat(1));
 
-    CHECK(Sequence(s).total_duration_ms() == limit);
     CHECK(s.at(static_cast<int32_t>(limit) - 1).color == colors::blue);
     CHECK(s.at(static_cast<int32_t>(limit) - 1).hold_ms == 1);
     CHECK(s.at(static_cast<int32_t>(limit)).color == colors::blue);   /* landing: the last step */
+    CHECK(s.at(static_cast<int32_t>(limit)).hold_ms == hold_forever);
 }
 
 /* ------------------------------------------------------------------------ */
 /* Compile time                                                              */
 /* ------------------------------------------------------------------------ */
 
-/* A sequence built with build_const() is a constant: constant-initialised into
- * flash like the colors:: palette, with nothing run before main(). constexpr
- * rather than constinit, because constinit promises only the initialisation --
- * the static_asserts below could not read the object back. The failure half --
- * an invalid sequence refusing to compile -- cannot be a test case in a file
- * that has to compile; it is the try_compile check in
+/* What the compiler works out for build_const() and what the target works out
+ * for build() are the same rules run in two places. The failure half -- an
+ * invalid sequence refusing to compile -- cannot be a test case in a file that
+ * has to compile; it is the try_compile check in
  * cmake/stripseq_compile_fail.cmake. */
-constexpr auto blink =
-    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
-
-static_assert(Sequence(blink).loop_duration_ms() == 1000);
-static_assert(Sequence(blink).total_duration_ms() == hold_forever);
+TEST_CASE("build_const() and build() make the same sequence") {
+    constexpr auto steps = SequenceBuilder<2>{}
+                                   .start_color(colors::blue)
+                                   .fade_to(colors::red, 500)
+                                   .hold(colors::green, 300)
+                                   .repeat(2);
+    constexpr auto compiled = steps.build_const();
+    const auto at_run_time = built(steps);
+    for (int32_t p = -10; p <= 1610; ++p) {
+        CAPTURE(p);
+        CHECK(compiled.at(p).color == at_run_time.at(p).color);
+        CHECK(compiled.at(p).hold_ms == at_run_time.at(p).hold_ms);
+    }
+}
 
 /* build() is constexpr as well, so its verdict can be read at compile time. */
 static_assert([] {

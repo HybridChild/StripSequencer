@@ -115,18 +115,18 @@ In particular, it does not say:
 The second one is easy to walk into. This compiles:
 
 ```cpp
-constinit const auto blink = SequenceBuilder<1>{}.hold(colors::red, 500).build_const();
+constinit const Color teal = Color::rgb8(0, 128, 128);
 ```
 
 and this, on the next line, does not:
 
 ```cpp
-static_assert(Sequence(blink).loop_duration_ms() == 500);
+static_assert(teal.r == 0);
 ```
 
 ```
-error: the value of 'blink' is not usable in a constant expression
-note: 'blink' was not declared 'constexpr'
+error: the value of 'teal' is not usable in a constant expression
+note: 'teal' was not declared 'constexpr'
 ```
 
 Adding `const` does not rescue it. The language's old exception — a `const` variable of *integral or enumeration* type with a constant initialiser is usable in constant expressions — still applies to `constinit const int`, which is why the misconception survives. It does not extend to class types.
@@ -251,11 +251,11 @@ error: call to non-'constexpr' function 'stripseq::SequenceBuf<2> make()'
 
 ```cpp
 // readback.cpp
-#include <stripseq/sequence.h>
+#include <stripseq/color.h>
 using namespace stripseq;
 
-constinit const auto blink = SequenceBuilder<1>{}.hold(colors::red, 500).build_const();
-static_assert(Sequence(blink).loop_duration_ms() == 500);
+constinit const Color teal = Color::rgb8(0, 128, 128);
+static_assert(teal.r == 0);
 ```
 
 ```sh
@@ -263,9 +263,9 @@ xcxx -c readback.cpp
 ```
 
 ```
-readback.cpp:6:50: error: non-constant condition for static assertion
-include/stripseq/sequence.h:194:65: error: the value of 'blink' is not usable in a constant expression
-readback.cpp:5:22: note: 'blink' was not declared 'constexpr'
+readback.cpp:6:22: error: non-constant condition for static assertion
+readback.cpp:6:15: error: the value of 'teal' is not usable in a constant expression
+readback.cpp:5:23: note: 'teal' was not declared 'constexpr'
 ```
 
 Change `constinit const` to `constexpr` and it compiles. Then try `constinit const int n = 3; static_assert(n == 3);` — that one compiles too.
@@ -307,7 +307,7 @@ using namespace stripseq;
 
 int main() {
     const auto s = SequenceBuilder<1>{}.fade_to(colors::red, 0).build_const();
-    return Sequence(s).loop_duration_ms() == 0;
+    return s.at(0).hold_ms == 0;
 }
 ```
 
@@ -338,7 +338,7 @@ xcxx -c runtime.cpp && arm-none-eabi-nm -C runtime.o | grep invalid_sequence
          U stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()
 ```
 
-Both compile. At `-O0` the object references all eight failure functions, because the `switch` is now ordinary code and every branch is a real call; at `-Os` the optimiser folds the builder and only the branch it can prove is taken survives. Either way the first sign of trouble is a linker saying a symbol is undefined, and only one of the two tells you which mistake you made. Change `fade_to(colors::red, 0)` to `hold(colors::red, 500)` and both versions compile and reference nothing: GCC happened to evaluate this call at compile time, which it was free to do and equally free not to. So the invalid sequence was caught late and by accident, and whether the valid one costs anything at run time is now up to the optimiser. **Revert the header.**
+Both compile. At `-O0` the object references all eight failure functions, because the `switch` is now ordinary code and every branch is a real call; at `-Os` the optimiser folds the builder and only the branch it can prove is taken survives. Either way the first sign of trouble is a linker saying a symbol is undefined, and only one of the two tells you which mistake you made. Change `fade_to(colors::red, 0)` to `hold(colors::red, 500)` and both versions compile and reference none of them: GCC happened to evaluate this call at compile time, which it was free to do and equally free not to. So the invalid sequence was caught late and by accident, and whether the valid one costs anything at run time is now up to the optimiser. **Revert the header.**
 
 **Proves:** a `constexpr` function is evaluated at compile time only when the context demands it. `consteval` is what turns "the compiler might check this" into "the compiler has checked this".
 

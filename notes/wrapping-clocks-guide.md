@@ -124,7 +124,7 @@ Take the clock as `int64_t` milliseconds. A difference of two such readings over
 What it costs:
 
 - **Arithmetic.** A 64-bit subtraction is two instructions on a 32-bit core. A 64-bit division is not an instruction at all on a Cortex-M but a call into the compiler's runtime library, and §5 needs a 64-bit remainder per query on an endless sequence. The library takes it in 32-bit pieces instead, one division and a shift-and-subtract per bit of the low word, which is about a hundred cycles once per segment per frame and links nothing.
-- **Space.** Two 8-byte fields where there were two 4-byte ones.
+- **Space.** An 8-byte field where a 4-byte one would do.
 - **The wrap moves to the edge.** A counter that wraps still wraps; widening it is someone's job. Under Zephyr that job is already done, because `k_uptime_get()` is 64-bit. A caller with only a 32-bit tick runs it through §2's `Clock64`, and the "at least once every 24.8 days" condition becomes "at least once every 49.7 days", on the extender rather than inside the library.
 
 This library widens. Moving the origin works, but its reasoning touches every entry point and every limit around it, and the reasoning has to be redone whenever one changes. Widening replaces all of it with one decision at the edge, and leaves two smaller jobs, which are the next two sections: the consumers of the position still want 32 bits, and the edge has to be guarded against the one mistake widening makes easy.
@@ -134,7 +134,7 @@ This library widens. Moving the origin works, but its reasoning touches every en
 A wide position is exact, but the code that consumes it works in `int32_t`. Each pixel staggers the sequencer's playhead by its own offset, and that per-pixel arithmetic is the hot loop, which is no place for 64-bit operations. So `Sequencer::playhead()` hands out the position *narrowed*, into a range that any stagger can be taken from without leaving `int32_t`:
 
 ```cpp
-if (sequence_.total_duration_ms() == hold_forever) {
+if (sequence_.endless()) {
     uint32_t loop = sequence_.loop_duration_ms();
     if (loop == 0)
         loop = empty_loop_ms;

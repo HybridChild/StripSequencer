@@ -531,7 +531,9 @@ TEST_CASE("Twinkle: thirty distinct phases, all inside the loop") {
     begin();
     recipe_twinkle();
 
-    REQUIRE(Sequence(kTwinkle).loop_duration_ms() == 1980);
+    /* White for one instant in each loop, so a loop is 1980 ms. */
+    REQUIRE(kTwinkle.at(80).color == colors::rgbwhite);
+    REQUIRE(kTwinkle.at(80 + 1980).color == colors::rgbwhite);
     int32_t offsets[kPixels];
     for (uint16_t i = 0; i < kPixels; ++i) {
         offsets[i] = static_cast<int32_t>(hash(i) % 1980);

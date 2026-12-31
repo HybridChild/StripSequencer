@@ -16,11 +16,11 @@ namespace {
  * Exact because the builder refuses a total over 2^29 ms and no pixel lags by
  * as much as 2^23 ms, so every pixel of a playhead clamped at the top is still
  * past every total, and every pixel of one clamped at the bottom is before the
- * start and still inside int32_t. A constant rather than
- * total_duration_ms(): a pixel's playhead is this one minus its stagger, so a
- * clamp at the total would leave every staggered pixel short of its landing
- * color forever, and the sequencer cannot add the stagger itself, since it
- * does not know which segments read from it. */
+ * start and still inside int32_t. A constant rather than the sequence's own
+ * total: a pixel's playhead is this one minus its stagger, so a clamp at the
+ * total would leave every staggered pixel short of its landing color forever,
+ * and the sequencer cannot add the stagger itself, since it does not know
+ * which segments read from it. */
 constexpr int64_t finite_limit_ms = int64_t{1} << 30;
 
 /* What the playhead wraps by when the sequence is empty and has no loop of its
@@ -91,7 +91,7 @@ int64_t Sequencer::position(int64_t now_ms) const {
 int32_t Sequencer::playhead(int64_t now_ms) const {
     const int64_t p = position(now_ms);
 
-    if (sequence_.total_duration_ms() == hold_forever) {
+    if (sequence_.endless()) {
         /* Endless: at() reads modulo the loop anyway, so this is exact. For an
          * empty sequence it answers black whatever it is asked, which leaves
          * the choice of loop free.

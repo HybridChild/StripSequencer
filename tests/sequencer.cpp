@@ -122,7 +122,7 @@ static_assert(loads<Sequence>);
 TEST_CASE("a default sequencer stands at 0, not playing, with no steps") {
     Sequencer seq;
     CHECK_FALSE(seq.playing());
-    CHECK(seq.sequence().loop_duration_ms() == 0);
+    CHECK(seq.sequence().at(0).hold_ms == hold_forever);
     for (int64_t now : {int64_t{0}, int64_t{1234}, two_40, INT64_MAX}) {
         CAPTURE(now);
         CHECK(seq.playhead(now) == 0);
@@ -137,8 +137,7 @@ TEST_CASE("load resets the playhead to 0 and stops it") {
 
     seq.load(endless_777);
     CHECK_FALSE(seq.playing());
-    CHECK(seq.sequence().loop_duration_ms() == 777);
-    CHECK(seq.sequence().total_duration_ms() == hold_forever);
+    CHECK(seq.sequence().at(0).hold_ms == 400);   /* endless_777's first step */
     for (int64_t now : {3500, 9999, 0}) {
         CAPTURE(now);
         CHECK(seq.playhead(now) == 0);
@@ -370,19 +369,19 @@ TEST_CASE("an endless playhead is exact on the longest loop and at either end of
      * closest to the top of a uint32_t, and odd, so that no power of two
      * divides it, across the positions above; and positions whose high word
      * is full, on both loops. */
+    constexpr uint32_t loop = longest_total_ms - 1;
     constexpr auto longest_loop =
-        SequenceBuilder<2>{}.hold(colors::red, 1).fade_to(colors::green, longest_total_ms - 2).build_const();
-    static_assert(Sequence(longest_loop).loop_duration_ms() == longest_total_ms - 1);
-    const uint32_t loop = Sequence(longest_loop).loop_duration_ms();
+        SequenceBuilder<2>{}.hold(colors::red, 1).fade_to(colors::green, loop - 1).build_const();
 
-    for (const Sequence s : {Sequence(endless_777), Sequence(longest_loop)}) {
+    for (const uint32_t wraps_by : {uint32_t{777}, loop}) {
+        CAPTURE(wraps_by);
         Sequencer seq;
-        seq.load(s);
+        seq.load(wraps_by == loop ? Sequence(longest_loop) : Sequence(endless_777));
         seq.play(0);
         for (int64_t position : {INT64_MIN, INT64_MIN + 1, -two_32 * loop, -two_32 * loop - 1,
                                  two_32 * loop - 1, two_32 * loop, INT64_MAX - 1, INT64_MAX}) {
             CAPTURE(position);
-            CHECK(seq.playhead(position) == mod_loop(position, s.loop_duration_ms()));
+            CHECK(seq.playhead(position) == mod_loop(position, wraps_by));
         }
     }
 
@@ -453,7 +452,6 @@ TEST_CASE("no_sequence unloads: black, held forever, wherever the clock is") {
     seq.play(0);
     seq.load(no_sequence);
     for (const Sequencer& s : {seq, Sequencer{}}) {
-        CHECK(s.sequence().loop_duration_ms() == 0);
         CHECK_FALSE(s.playing());
         for (int64_t now : {int64_t{0}, int64_t{1234}, two_40}) {
             CAPTURE(now);

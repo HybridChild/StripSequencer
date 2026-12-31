@@ -185,18 +185,15 @@ public:
      * mechanism, not an edge case. */
     Sample at(int32_t playhead_ms) const;
 
-    /* These two are here for the library's own use rather than the caller's:
-     * Sequencer needs the loop length to narrow an endless playhead, and
-     * Segment::finished() asks whether there is a total at all. Endless reads
-     * as hold_forever.
-     *
-     * Neither can overflow: the builder rejects anything over 2^29 ms. */
-    constexpr uint32_t loop_duration_ms() const { return info_->loop_ms; }
-    constexpr uint32_t total_duration_ms() const {
-        return info_->repeats == 0 ? hold_forever : loop_duration_ms() * info_->repeats;
-    }
-
 private:
+    /* at() is all a caller needs. The library asks two things more: Sequencer
+     * how long the loop is, to narrow an endless playhead, and both whether
+     * there is an end at all. */
+    friend class Sequencer;
+    friend class Segment;
+    constexpr bool     endless() const { return info_->repeats == 0; }
+    constexpr uint32_t loop_duration_ms() const { return info_->loop_ms; }
+
     const detail::SequenceInfo* info_ = &detail::empty_sequence;   /* never null */
     const Step*                 steps_ = nullptr;   /* read only when info_ counts a step */
 };
