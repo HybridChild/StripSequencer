@@ -24,6 +24,7 @@
 
 #include <cstdint>
 
+#include "stripseq/arithmetic.h"
 #include "stripseq/color.h"
 #include "stripseq/config.h"
 

@@ -78,7 +78,7 @@ endfunction()
 # must name is the function build_const() calls for its Error, or for a mistake
 # the types refuse, a word every compiler uses for it.
 function(stripseq_check_build_const)
-    _stripseq_probe_depends(build_const.cpp sequence.h color.h config.h)
+    _stripseq_probe_depends(build_const.cpp sequence.h color.h arithmetic.h config.h)
 
     stripseq_probe(build_const.cpp "" STRIPSEQ_PROBE=0)
     stripseq_probe(build_const.cpp "sequence_has_no_steps" STRIPSEQ_PROBE=1)
@@ -116,7 +116,7 @@ endfunction()
 # Never the type's name: this repository's own path matches "Sequencer".
 function(stripseq_check_misuse)
     _stripseq_probe_depends(misuse.cpp
-        strip.h segment.h sequencer.h sequence.h color.h config.h)
+        strip.h segment.h sequencer.h sequence.h color.h arithmetic.h config.h)
 
     stripseq_probe(misuse.cpp "" STRIPSEQ_PROBE=0)
     foreach(_deleted RANGE 1 5)

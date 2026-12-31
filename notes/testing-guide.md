@@ -127,7 +127,7 @@ Done to `Sequencer` (§10 Exercise 8), seven mutants give this:
 | Planted in `src/sequencer.cpp` | Killed by |
 | --- | --- |
 | `play()` loses its guard, so a second `play()` restarts | play while playing and pause while paused change nothing |
-| an endless remainder is not folded up when negative | the largest stagger at either end …; seek reads back exactly …; seek to either end …; a negative playhead plays toward 0; an endless playhead is its position modulo the loop …; an endless playhead is exact on the longest loop …; an empty sequence left playing … |
+| an endless playhead is taken with `%`, which keeps the sign | seek reads back exactly …; seek to either end …; a negative playhead plays toward 0; an endless playhead is its position modulo the loop …; an endless playhead is exact on the longest loop …; an empty sequence left playing … |
 | `pause()` stores the narrowed `playhead(now)` instead of `position(now)` | pause keeps the position itself, not the narrowed playhead |
 | the finite clamp loses its lower bound | the largest stagger at either end …; pause keeps the position itself …; seek to either end …; a finite playhead is its position clamped … |
 | the finite clamp loses its upper bound | seek to either end …; a finite playhead is its position clamped …; a finite sequence left playing for 60 days … |
@@ -374,7 +374,7 @@ cmake --build build --target tests_default && ./build/tests_default | grep -E '^
 ```
 
 1. In `Sequencer::play()`, change `if (playing_)` to `if (false)`.
-2. In `Sequencer::playhead()`, replace `p < 0 && into_loop != 0 ? loop - into_loop : into_loop` with `into_loop`.
+2. In `Sequencer::playhead()`, replace `detail::wrap(p, loop)` with `p % loop`.
 3. In `Sequencer::pause()`, replace `position(now_ms)` with `playhead(now_ms)`.
 4. In `Sequencer::playhead()`, change `p < -finite_limit_ms` to `false`.
 5. In `Sequencer::playhead()`, change `p > finite_limit_ms` to `false`.
@@ -447,11 +447,11 @@ cmake --build build-ubsan --target tests_default && ./build-ubsan/tests_default 
 The ordinary build fails on Apple Silicon, and the failures say nothing about division:
 
 ```
-tests/sequencer.cpp:475: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
+tests/sequencer.cpp:471: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
   values: CHECK( -1 == 536870911 )
   logged: elapsed := -1
 
-tests/sequencer.cpp:475: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
+tests/sequencer.cpp:471: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
   values: CHECK( 1728000000 == 117387264 )
   logged: elapsed := 1728000000
 ```
@@ -459,13 +459,13 @@ tests/sequencer.cpp:475: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(
 `-1` and `1728000000`, which is 20 days, are the low 32 bits of the elapsed time, as §8 works out. The checks at 0, 1 and 999 ms are missing from the failures because there that is the right answer, and the one at 2⁴⁰ ms because both answers are 0. The UBSan build stops at the cause instead:
 
 ```
-src/sequencer.cpp:46:49: runtime error: division by zero
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior src/sequencer.cpp:46:49
+include/stripseq/arithmetic.h:50:49: runtime error: division by zero
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior include/stripseq/arithmetic.h:50:49
 ===============================================================================
-tests/sequencer.cpp:467:
+tests/sequencer.cpp:463:
 TEST CASE:  an empty sequence left playing does not divide by zero
 
-tests/sequencer.cpp:467: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+tests/sequencer.cpp:463: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
 ```
 
 `-fno-sanitize-recover=all` makes the first report abort the process, which doctest reports as a crash in the case that was running. **Revert it**, rebuild `build-ubsan`, and the case passes there too. `build-ubsan` matches the `build*/` pattern, so it is ignored by git and removed by `scripts/clean.sh`.

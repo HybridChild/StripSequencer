@@ -138,9 +138,7 @@ if (sequence_.endless()) {
     uint32_t loop = sequence_.loop_duration_ms();
     if (loop == 0)
         loop = empty_loop_ms;
-    const uint64_t magnitude = p < 0 ? 0 - static_cast<uint64_t>(p) : static_cast<uint64_t>(p);
-    const uint32_t into_loop = remainder(magnitude, loop);
-    return static_cast<int32_t>(p < 0 && into_loop != 0 ? loop - into_loop : into_loop);
+    return static_cast<int32_t>(detail::wrap(p, loop));
 }
 const int64_t clamped = p < -finite_limit_ms ? -finite_limit_ms
                       : p > finite_limit_ms  ? finite_limit_ms

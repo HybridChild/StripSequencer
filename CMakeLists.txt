@@ -94,6 +94,7 @@ if(STRIPSEQ_BUILD_TESTS)
     set(STRIPSEQ_TEST_SOURCES
         ${CMAKE_CURRENT_LIST_DIR}/tests/doctest_main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/layout.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/arithmetic.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/color.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/convert.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/sequence.cpp

@@ -8,6 +8,8 @@
 
 #include "stripseq/sequencer.h"
 
+#include "stripseq/arithmetic.h"
+
 namespace stripseq {
 
 namespace {
@@ -27,31 +29,6 @@ constexpr int64_t finite_limit_ms = int64_t{1} << 30;
  * own: the longest one the builder accepts, so a ColorFn that keeps time by it
  * sees it come round as seldom as possible. */
 constexpr uint32_t empty_loop_ms = uint32_t{1} << 29;
-
-/* n % d, for a d of at most 2^31, in 32-bit arithmetic only. A 64-bit `%` is
- * a call into libgcc on every Cortex-M, and this is the one place the library
- * would make it.
- *
- * Long division in base 2: n is hi * 2^32 + lo, so the high word is reduced by
- * the core's own 32-bit remainder and the low word's bits are brought down one
- * at a time, most significant first, each doubling what is left over. The
- * remainder stays below d, so doubling it and adding a bit stays below 2^32.
- * One division and 32 shift-and-subtract steps, whatever n is: the cost of a
- * frame never depends on how long the sequencer has been playing.
- *
- * Bit by bit rather than three bits at a time through `%`, which the headroom
- * under a 2^29 loop would also allow: that is eleven divisions, and on a
- * Cortex-M0, which has no divide instruction, eleven library calls. */
-uint32_t remainder(uint64_t n, uint32_t d) {
-    uint32_t r = static_cast<uint32_t>(n >> 32) % d;
-    const auto lo = static_cast<uint32_t>(n);
-    for (int bit = 31; bit >= 0; --bit) {
-        r = (r << 1) | ((lo >> bit) & 1u);
-        if (r >= d)
-            r -= d;
-    }
-    return r;
-}
 
 }  // namespace
 
@@ -94,18 +71,12 @@ int32_t Sequencer::playhead(int64_t now_ms) const {
     if (sequence_.endless()) {
         /* Endless: at() reads modulo the loop anyway, so this is exact. For an
          * empty sequence it answers black whatever it is asked, which leaves
-         * the choice of loop free.
-         *
-         * The remainder is taken of p's magnitude, unsigned, and a negative p
-         * folded back up by hand, because in C++ `p % loop` takes the sign of
-         * p. Negated in uint64_t, so INT64_MIN is no special case. The builder
-         * holds the loop to 2^29 ms, inside what remainder() can divide by. */
+         * the choice of loop free. The builder holds the loop to 2^29 ms,
+         * inside what wrap() can divide by. */
         uint32_t loop = sequence_.loop_duration_ms();
         if (loop == 0)
             loop = empty_loop_ms;
-        const uint64_t magnitude = p < 0 ? 0 - static_cast<uint64_t>(p) : static_cast<uint64_t>(p);
-        const uint32_t into_loop = remainder(magnitude, loop);
-        return static_cast<int32_t>(p < 0 && into_loop != 0 ? loop - into_loop : into_loop);
+        return static_cast<int32_t>(detail::wrap(p, loop));
     }
 
     /* Finite: clamping the answer is enough, because the difference underneath
