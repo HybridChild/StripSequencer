@@ -27,7 +27,7 @@ It uses no heap, no exceptions, no RTTI and no floating point. It touches no har
 include(FetchContent)
 FetchContent_Declare(StripSequencer
     GIT_REPOSITORY https://github.com/HybridChild/StripSequencer.git
-    GIT_TAG        v0.1.0)
+    GIT_TAG        main)
 FetchContent_MakeAvailable(StripSequencer)
 
 target_link_libraries(app PRIVATE StripSequencer::stripseq)
@@ -43,7 +43,7 @@ Add the repository to your `west.yml`:
 # under manifest: projects:
 - name: stripseq
   url: https://github.com/HybridChild/StripSequencer
-  revision: v0.1.0
+  revision: main
   path: modules/lib/stripseq
 ```
 
