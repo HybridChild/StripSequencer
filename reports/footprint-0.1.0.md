@@ -18,11 +18,7 @@ Library code and constants are flash; library RAM is static data of the library'
 | Core | Configuration | Library code | Library constants | Library RAM | libgcc helpers | memcpy, memset | build() at run time |
 | --- | --- | --: | --: | --: | --: | --: | --: |
 | cortex-m0 | default | 1574 | 372 | 0 | 294 | 34 | 192 |
-| cortex-m0 | nogamma | 1560 | 116 | 0 | 294 | 34 | 192 |
 | cortex-m0 | rgbw | 1582 | 408 | 0 | 294 | 34 | 212 |
-| cortex-m0 | rgbw_nogamma | 1568 | 152 | 0 | 294 | 34 | 212 |
 | cortex-m4 | default | 1478 | 372 | 0 | 0 | 44 | 192 |
-| cortex-m4 | nogamma | 1464 | 116 | 0 | 0 | 44 | 192 |
 | cortex-m4 | rgbw | 1506 | 408 | 0 | 0 | 44 | 200 |
-| cortex-m4 | rgbw_nogamma | 1492 | 152 | 0 | 0 | 44 | 200 |
 
