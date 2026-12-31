@@ -53,7 +53,7 @@ static constexpr uint8_t kBrightness = 64;
 /* ---- The stages --------------------------------------------------------- */
 
 /* Each stage asks the hardware one question the one before it could not.
- * Solid colors and the gradient are seeked rather than played, so they report
+ * Solid colors and the gradient are loaded and never played, so they report
  * hold_forever and the frame loop stops: the frame count printed when the
  * button leaves a static stage is 1, or the hold fold is wrong. */
 
@@ -84,7 +84,6 @@ static constexpr auto kRainbow = SequenceBuilder<6>{}
 
 static void show_static(Sequence s) {
     seq.load(s);
-    seq.seek(0);
     strip.add(Segment(0, kPixels, seq));
 }
 
@@ -122,7 +121,6 @@ static void show_rainbow(int64_t now) {
 
 static void show_gradient(int64_t) {
     seq.load(kRainbow);
-    seq.seek(0);
     Segment s(0, kPixels, seq);
     s.spread(3000);
     strip.add(s);
