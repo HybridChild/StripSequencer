@@ -115,8 +115,13 @@ public:
 
 private:
     /* Owned outright, which is the point: there is no array to hand in, so two
-     * strips cannot be pointed at the same segments. */
-    Segment  segments_[STRIPSEQ_MAX_SEGMENTS];
+     * strips cannot be pointed at the same segments.
+     *
+     * Never leave out the `= {}`. The slots come out the same without it, but
+     * GCC 14, which Zephyr's SDK ships, then stops with an internal compiler
+     * error on a constinit Strip, because Segment's default constructor is
+     * private. */
+    Segment  segments_[STRIPSEQ_MAX_SEGMENTS] = {};
     uint8_t  count_ = 0;
     uint8_t* buffer_ = nullptr;
     uint16_t pixel_count_ = 0;

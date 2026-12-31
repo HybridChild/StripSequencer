@@ -124,7 +124,16 @@ bool finished_alone(const Segment& s, const Sequencer& seq, int64_t now_ms) {
     return strip.finished(seq, now_ms);
 }
 
+/* Whether a T can be made without giving it anything. */
+template <typename T>
+concept made_from_nothing = requires { T(); };
+
 }  // namespace
+
+/* paint() and finished() follow a segment's sequencer without asking whether
+ * it has one. */
+static_assert(!made_from_nothing<Segment>, "every segment must be given a sequencer");
+static_assert(made_from_nothing<Sequencer>, "the concept can be satisfied");
 
 /* ------------------------------------------------------------------------ */
 /* hash                                                                      */

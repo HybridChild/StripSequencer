@@ -111,10 +111,6 @@ class Segment {
 public:
     Segment(uint16_t first, uint16_t count, Sequencer& seq);
 
-    /* Strip holds an array of these, so they must be default-constructible.
-     * A default-constructed segment covers no pixels and paints nothing. */
-    constexpr Segment() = default;
-
     /* pixel_delay is step 1's parameter: lag per pixel to the default, and
      * whatever an installed OffsetFn documents. Each setter returns false for
      * a delay whose product with count - 1 would overflow the default's
@@ -134,6 +130,11 @@ private:
      * it is on a strip, and a segment painted on its own would skip the clear
      * and the paint order. */
     friend class Strip;
+
+    /* An empty slot in the strip's array, which never paints one. Private, so
+     * every segment an application holds has a sequencer, and nothing below
+     * has to ask. */
+    constexpr Segment() = default;
 
     /* The pixel loop, here because a segment is what knows its pixels: it asks
      * its sequencer for the playhead once, runs steps 1 and 2 for each pixel,
@@ -164,7 +165,7 @@ private:
 
     uint16_t   first_ = 0;
     uint16_t   count_ = 0;
-    Sequencer* sequencer_ = nullptr;
+    Sequencer* sequencer_ = nullptr;   /* null only in an empty slot */
     int32_t    delay_q8_ = 0;
     OffsetFn   where_ = nullptr;
     ColorFn    what_  = nullptr;

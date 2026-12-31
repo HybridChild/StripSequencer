@@ -135,15 +135,6 @@ TEST_CASE("remove_all empties a full list and keeps the brightness") {
     CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
 }
 
-TEST_CASE("a default-constructed segment in the list paints nothing") {
-    uint8_t buffer[kBytes];
-    Strip strip(buffer);
-    REQUIRE(strip.add(Segment()));
-    CHECK(strip.render(0) == hold_forever);
-    for (uint16_t i = 0; i < kPixels; ++i)
-        CHECK(shows(buffer, i, colors::black));
-}
-
 /* ------------------------------------------------------------------------ */
 /* Clipping                                                                  */
 /* ------------------------------------------------------------------------ */
