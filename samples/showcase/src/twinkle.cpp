@@ -8,12 +8,12 @@
 
 using namespace stripseq;
 
-/* A replaced step 1 cannot make a twinkle random: whatever offset it gives a
- * pixel, the pixel replays the same loop from it, and the whole strip repeats
- * once a loop. A ColorFn sees each pixel's playhead, so it can choose afresh
- * every slot. Time is cut into kSlotMs slots; in each, a pixel sparks once at
- * a moment hashed from the pixel and the slot, or a quarter of the time not
- * at all. Nothing is stored, so the same instant always draws the same picture. */
+/* Giving each pixel an offset of its own into one looping sequence, as the
+ * cookbook's Twinkle does, scatters the flashes but repeats the whole strip
+ * once a loop. This one chooses afresh every slot. Time is cut into kSlotMs
+ * slots; in each, a pixel sparks once at a moment hashed from the pixel and the
+ * slot, or a quarter of the time not at all. Nothing is stored, so the same
+ * instant always draws the same picture. */
 static constexpr uint32_t kSlotMs = 400;
 static constexpr uint32_t kSparkMs = 30;
 static constexpr uint32_t kSparkFadeMs = 330;

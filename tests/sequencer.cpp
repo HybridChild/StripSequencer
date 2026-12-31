@@ -37,14 +37,12 @@ SequenceBuf<N> built(const SequenceBuilder<N>& b) {
 constexpr int64_t ms_per_day = 24 * 60 * 60 * 1000;
 
 /* The limit a finite sequence's playhead is narrowed to, and the limits that
- * make it exact: the longest total the builder accepts, and the largest
- * stagger a segment accepts either way. A stagger is a q8 delay times a pixel
- * index within +-INT32_MAX, shifted down by 8, and the shift floors, so a
- * pixel can look up to 2^23 - 1 ms behind the sequencer and 2^23 ms ahead. */
+ * make it exact: the longest total the builder accepts, and the furthest a
+ * pixel can lag. A lag is a q8 delay times a number of pixels, at most
+ * INT32_MAX, shifted down by 8. No pixel looks ahead of the sequencer. */
 constexpr int32_t limit_ms = int32_t{1} << 30;
 constexpr uint32_t longest_total_ms = uint32_t{1} << 29;
 constexpr int32_t largest_lag_ms = (int32_t{1} << 23) - 1;
-constexpr int32_t largest_lead_ms = int32_t{1} << 23;
 
 /* 777 ms a loop, which divides neither a power of two nor a day. */
 constexpr auto endless_777 =
@@ -443,12 +441,7 @@ TEST_CASE("a finite sequence left playing for 60 days stays on its landing color
  * either end of the sequencer's range is exact", in tests/segment.cpp, is what
  * checks the library against it. */
 static_assert(int64_t{limit_ms} - largest_lag_ms > int64_t{longest_total_ms});
-static_assert(int64_t{limit_ms} + largest_lead_ms <= INT32_MAX);
-static_assert(-int64_t{limit_ms} + largest_lead_ms < 0);
 static_assert(-int64_t{limit_ms} - largest_lag_ms >= INT32_MIN);
-
-/* And an endless loop of the longest length still leaves room either way. */
-static_assert(int64_t{longest_total_ms} - 1 + largest_lead_ms <= INT32_MAX);
 
 /* ------------------------------------------------------------------------ */
 /* The empty sequence                                                        */

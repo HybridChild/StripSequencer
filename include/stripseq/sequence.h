@@ -81,7 +81,7 @@ struct Step {
 static_assert(sizeof(Step) == (STRIPSEQ_WHITE_CHANNEL ? 16 : 12),
               "Step has picked up padding -- check field order.");
 
-/* What every lookup returns, built-in or replacement alike.
+/* What every lookup returns, a sequence's and a ColorFn's alike.
  *
  * hold_ms is how long this color stays put, measured forward from the playhead
  * it was asked about. It is not advice or an estimate: the strip folds it into
@@ -384,8 +384,7 @@ public:
 
 private:
     /* The limit is what lets the sequencer cap a finite playhead at 2^30 ms and
-     * still have every segment finish, and keeps an endless one's remainder
-     * plus any stagger inside int32_t -- see Sequencer::playhead(). */
+     * still have every segment finish -- see Sequencer::playhead(). */
     static constexpr uint64_t max_duration_ms = uint64_t{1} << 29;
 
     /* The sequence under construction. build() copies it out and fills in the

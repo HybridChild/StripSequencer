@@ -222,26 +222,22 @@ static void recipe_two_halves_converging() {
     strip.add(right);
 }
 
-// pixel_delay is the span the offsets scatter across, here 1980 ms.
-static int32_t scatter(uint16_t index, uint16_t /*count*/, int32_t span_q8) {
-    const int32_t span = span_q8 >> 8;
-    if (span <= 0)
-        return 0;
-    return static_cast<int32_t>(hash(index) % static_cast<uint32_t>(span));
-}
-
 static constexpr auto kTwinkle = SequenceBuilder<2>{}
     .fade_to(colors::rgbwhite, 80)
     .fade_to(colors::black, 1900)
     .build_const();
+
+// Each pixel looks at a place of its own in the 1980 ms loop.
+static Sample scattered(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
+    return kTwinkle.at(playhead_ms - static_cast<int32_t>(hash(index) % 1980));
+}
 
 static void recipe_twinkle() {
     seq.load(kTwinkle);
     seq.play(now());
 
     Segment s(0, kPixels, seq);
-    s.set_offset_fn(scatter);
-    s.set_pixel_delay(1980);
+    s.set_color_fn(scattered);
     strip.add(s);
 }
 
@@ -533,16 +529,14 @@ TEST_CASE("Two halves, converging: a reflection, moving one pixel toward the cen
     }
 }
 
-TEST_CASE("Twinkle: thirty distinct phases, all inside the span") {
+TEST_CASE("Twinkle: thirty distinct phases, all inside the loop") {
     begin();
     recipe_twinkle();
 
-    constexpr int32_t span_q8 = 1980 * 256;
+    REQUIRE(Sequence(kTwinkle).loop_duration_ms() == 1980);
     int32_t offsets[kPixels];
     for (uint16_t i = 0; i < kPixels; ++i) {
-        offsets[i] = scatter(i, kPixels, span_q8);
-        CHECK(offsets[i] >= 0);
-        CHECK(offsets[i] < 1980);
+        offsets[i] = static_cast<int32_t>(hash(i) % 1980);
         for (uint16_t j = 0; j < i; ++j)
             CHECK(offsets[i] != offsets[j]);
     }

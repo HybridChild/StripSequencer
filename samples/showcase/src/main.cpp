@@ -8,13 +8,13 @@
  * of the user button.
  *
  * Unlike strip_demo, nothing here is a check. Each animation is chosen to look
- * like something, and to show one idea from the library: a stagger, a replaced
- * step 1, a playhead driven from outside, segments painted over each other, a
- * step 2 that never repeats.
+ * like something, and to show one idea from the library: a stagger, a playhead
+ * driven from outside, segments painted over each other, a ColorFn that never
+ * repeats.
  *
  * This file is the Zephyr half: the device, the button, and when things
  * happen. What each animation draws is in animations.cpp, which reaches the
- * strip only through the Canvas this file hands it, and the twinkle's step 2
+ * strip only through the Canvas this file hands it, and the twinkle's ColorFn
  * has a file of its own that needs nothing but the library.
  *
  * The frame loop and the module's led_strip adapter are strip_demo's, plus one

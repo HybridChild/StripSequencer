@@ -103,13 +103,6 @@ static constexpr uint16_t kAlertCount = 4;
 static constexpr uint32_t kAlertEveryMs = 7000;
 static_assert(kAlertFirst + kAlertCount <= kPixels, "the alert must fit on the strip");
 
-/* ---- The replaced step 1s ----------------------------------------------- */
-
-/* The default stagger counted from the far end. */
-static int32_t mirror(uint16_t index, uint16_t count, int32_t delay_q8) {
-    return ((count - 1 - index) * delay_q8) >> 8;
-}
-
 /* ---- The animations ----------------------------------------------------- */
 
 static void play_whole(Canvas& c, Sequence s, int64_t now) {
@@ -146,17 +139,16 @@ static void show_gradient(Canvas& c, int64_t) {
     c.strip.add(s);
 }
 
-/* Ticks into the current cycle. The reversed pass is the same sequence with
- * the stagger counted from the far end, so the direction is the segment's
- * step 1 and the sequence never knows. */
+/* Ticks into the current cycle. The pass from the far end is the same sequence
+ * under a negative delay, so the direction is the segment's and the sequence
+ * never knows. */
 static uint32_t wipe_ticks;
 
-static void start_pass(Canvas& c, int64_t now, OffsetFn where) {
+static void start_pass(Canvas& c, int64_t now, int32_t delay_ms) {
     c.seq.load(kWipe);   /* re-trigger: back to playhead 0 */
     c.seq.play(now);
     Segment s(0, kPixels, c.seq);
-    s.set_pixel_delay(kWipeDelayMs);
-    s.set_offset_fn(where);
+    s.set_pixel_delay(delay_ms);
     c.strip.remove(c.seq);
     c.strip.add(s);
 }
@@ -164,14 +156,14 @@ static void start_pass(Canvas& c, int64_t now, OffsetFn where) {
 static void wipe(Canvas& c, int64_t now) {
     wipe_ticks = wipe_ticks + 1 < kWipeCycleTicks ? wipe_ticks + 1 : 0;
     if (wipe_ticks == 0)
-        start_pass(c, now, nullptr);
+        start_pass(c, now, kWipeDelayMs);
     else if (wipe_ticks == kWipePassTicks)
-        start_pass(c, now, mirror);
+        start_pass(c, now, -kWipeDelayMs);
 }
 
 static void show_wipe(Canvas& c, int64_t now) {
     wipe_ticks = 0;
-    start_pass(c, now, nullptr);
+    start_pass(c, now, kWipeDelayMs);
 }
 
 /* The bar fills over three seconds, rests full for two, and starts again.
@@ -262,7 +254,7 @@ constexpr Animation kAnimations[] = {
      .tick = advance_progress, .tick_ms = kProgressTickMs},
     {.name = "two halves: two sequencers side by side", .show = show_halves},
     {.name = "converging: opposite delays", .show = show_converging},
-    {.name = "twinkle: a replaced step 2 that never repeats", .show = show_twinkle},
+    {.name = "twinkle: a function of time that never repeats", .show = show_twinkle},
     {.name = "alert: red flashes painted over a breathing background", .show = show_alert,
      .tick = raise_alert, .tick_ms = kAlertEveryMs},
 };

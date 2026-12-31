@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* The flame: a whole fire drawn by a step 2, with no heat array. It needs only
+/* The flame: a whole fire drawn by a ColorFn, with no heat array. It needs only
  * the library, so nothing here or in flame.cpp knows it runs under Zephyr. */
 
 #ifndef FLAME_FLAME_H_
