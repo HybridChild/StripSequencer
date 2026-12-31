@@ -134,7 +134,6 @@ Drawing 60 pixels takes 0.5 to 2 ms on a Cortex-M0 at 48 MHz, and 18 to 59 µs o
 - **[DESIGN.md](docs/DESIGN.md)** - How the library works, and the reasons behind the design
 - **[`include/stripseq/`](include/stripseq/)** - The API, with the contract of each declaration beside it
 - **[CHANGELOG.md](CHANGELOG.md)** - What changed in each release, and what that asks of your code
-- **[`notes/`](notes/README.md)** - Guides to the C++, CMake and Zephyr concepts the project leans on
 
 The samples are Zephyr applications:
 
