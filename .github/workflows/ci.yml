@@ -125,11 +125,16 @@ jobs:
 
       # After the requirements, not with the workspace: west sdk is one of
       # Zephyr's own extension commands, and imports what they list.
+      #
+      # The token is this run's own. Without one, west looks up the release
+      # anonymously, and GitHub refuses once the address the runner shares with
+      # others has used up its hourly quota.
       - name: Install the SDK
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           cd "$ZEPHYR_WORKSPACE"
-          west sdk install -t arm-zephyr-eabi -H -d "$ZEPHYR_SDK_INSTALL_DIR"
+          west sdk install -t arm-zephyr-eabi -H -d "$ZEPHYR_SDK_INSTALL_DIR" \
+                           --personal-access-token "${{ github.token }}"
 
       # Every sample on every board its sample.yaml names, in every scenario
       # it lists; each sample.yaml says why its matrix is what it is. And the
