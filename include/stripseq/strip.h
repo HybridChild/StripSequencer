@@ -48,6 +48,12 @@ public:
                       "More pixels than a uint16_t index can address.");
     }
 
+    /* Never copied: a copy would keep a list of its own and paint into the same
+     * buffer, so a segment added to it would be missing from the original. Pass
+     * a reference. */
+    Strip(const Strip&) = delete;
+    Strip& operator=(const Strip&) = delete;
+
     /* Puts a copy of s on top of everything already present: segments are
      * painted in the order they were added, and a later one overwrites an
      * earlier one wherever they overlap. So a background goes in first and

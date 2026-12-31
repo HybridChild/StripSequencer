@@ -104,17 +104,19 @@ Everything above tests what code does when it runs. Some promises are about what
 - **`static_assert`** asserts that a constant expression is true. The failure being tested *is* the expression not being a constant, which is a compile error, not a `false`.
 - **A `requires`-expression** looks like the answer and is not. It checks that an expression is well-formed, and `SequenceBuilder<1>{}.fade_to(colors::red, 0).build_const()` is perfectly well-formed: it fails only when evaluated, and a `requires`-expression never evaluates. Both Clang and GCC report it as satisfied.
 
-So the test has to be a whole compiler run, observed from outside — and the thing that runs compilers is the build system. CMake's `try_compile` compiles a source file at configure time and reports two things: whether it compiled, and everything the compiler printed. `cmake/stripseq_compile_fail.cmake` uses it on one probe file, `tests/compile_fail/build_const.cpp`, which selects one mistake per case with `#if STRIPSEQ_PROBE == n`, and compiles it twelve times: the valid control, one sequence for each rule, and three mistakes the types themselves refuse. A second function in the same file applies the same pattern to the range `config.h` allows for the segment capacity: its probe, `tests/compile_fail/config_range.cpp`, only includes `config.h`, and each case defines the capacity on the command line — the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build.
+So the test has to be a whole compiler run, observed from outside — and the thing that runs compilers is the build system. CMake's `try_compile` compiles a source file at configure time and reports two things: whether it compiled, and everything the compiler printed. `cmake/stripseq_compile_fail.cmake` wraps it in one function, `stripseq_probe()`, which compiles a file from `tests/compile_fail/` with the definitions it is given and compares the outcome with the one expected. For `build_const()` the file is `build_const.cpp`, which selects one mistake per case with `#if STRIPSEQ_PROBE == n`, and it is compiled eleven times: the valid control, one sequence for each rule, and two capacities the template refuses.
+
+Two more probes use the same function. `config_range.cpp` only includes `config.h`, and each case defines the segment capacity on the command line: the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build. `misuse.cpp` holds mistakes that would compile and quietly do something else if the types did not refuse them, such as passing a sequencer by value and playing the copy. Those are ill-formed rather than unevaluable, so a `requires`-expression could ask about them too. What it could not do is read the message, which is the part a user sees.
 
 Four decisions in that file are the general lessons.
 
-**Failing is not enough; name the failure.** A probe that fails to compile proves nothing on its own, because it might have failed for an unrelated reason — a typo, a missing include, a header that moved, or a *different* rule firing first. So each case carries the name of the failure function its sequence should reach, or for the types' own refusals a word from the diagnostic, and the compiler's output must contain it. Because `build_const()` names each error after itself, this checks *which* error, not merely *an* error. §10 Exercise 5 shows the difference: with one rule removed, the probe for it still fails to compile — because another rule caught the same sequence — and only the name check notices.
+**Failing is not enough; name the failure.** A probe that fails to compile proves nothing on its own, because it might have failed for an unrelated reason — a typo, a missing include, a header that moved, or a *different* rule firing first. So each case carries the name of the failure function its sequence should reach, or for the types' own refusals a word every compiler uses for it, and the compiler's output must contain it. Because `build_const()` names each error after itself, this checks *which* error, not merely *an* error. §10 Exercise 5 shows the difference: with one rule removed, the probe for it still fails to compile — because another rule caught the same sequence — and only the name check notices.
 
-**A positive control.** Case 0 is a valid sequence, through the same probe file with the same flags, and it must compile. Without it, a probe broken for every case — a wrong include path, a renamed header — would make every negative case pass, because every one of them would fail to compile.
+**A positive control.** Case 0 of each probe is valid, through the same file with the same flags, and it must compile. Without it, a probe broken for every case — a wrong include path, a renamed header — would make every negative case pass, because every one of them would fail to compile.
 
 **`try_compile`, never `check_cxx_source_compiles`.** CMake's `check_*()` modules look like the obvious tool, and they are built for feature detection: whether the compiler supports a flag does not change between configures, so once a result is in the cache they skip the check and report the cached answer. For a test that is fatal — it would pass once per build tree and report that first answer forever, whatever the headers became (§10 Exercise 7). `try_compile` itself always compiles. It does store its result as a cache entry — CMake 3.25 added `NO_CACHE` to stop that, and this project's minimum is 3.21 — but it never reads one back.
 
-**Make the build reconfigure when the probe's inputs change.** A configure-time check runs when CMake configures, and editing a header is not something CMake configures for: it tracks the headers each object file includes, so `cmake --build` after an edit to `sequence.h` recompiles every test, and runs no probe. A mistake that only the probes can see — a failure branch that no longer calls its function — would survive an edit, a build and a full `ctest` run. The fix is the directory property `CMAKE_CONFIGURE_DEPENDS`: every file listed there is a dependency of the build system itself, so a change to one makes the next build start with *Re-running CMake*. The check lists the probe and every header it reaches, which costs nine small compiles on any build after one of them changes. The list is maintained by hand, so a new `#include` in `sequence.h` has to be added to it (§10 Exercise 6).
+**Make the build reconfigure when the probe's inputs change.** A configure-time check runs when CMake configures, and editing a header is not something CMake configures for: it tracks the headers each object file includes, so `cmake --build` after an edit to `sequence.h` recompiles every test, and runs no probe. A mistake that only the probes can see — a failure branch that no longer calls its function — would survive an edit, a build and a full `ctest` run. The fix is the directory property `CMAKE_CONFIGURE_DEPENDS`: every file listed there is a dependency of the build system itself, so a change to one makes the next build start with *Re-running CMake*. Each check lists its probe and every header that reaches, which costs about twenty small compiles, a few seconds, on any build after one of them changes. The list is maintained by hand, so a new `#include` in `sequence.h` has to be added to it (§10 Exercise 6).
 
 ## 8. Tests that pass for the wrong reason
 
@@ -278,8 +280,8 @@ cmake -S . -B build
 ```
 
 ```
-CMake Error at cmake/stripseq_compile_fail.cmake:90 (message):
-  build_const() probe 3 failed to compile, but not over
+CMake Error at cmake/stripseq_compile_fail.cmake:59 (message):
+  build_const.cpp failed to compile with STRIPSEQ_PROBE=3, but not over
   "sequence_has_a_zero_duration_fade":
   ...
   note: non-constexpr function 'sequence_is_endless_but_its_loop_is_0_ms'
@@ -310,12 +312,12 @@ cmake --build build
 
 ```
 [0/1] Re-running CMake...
-CMake Error at cmake/stripseq_compile_fail.cmake:86 (message):
-  build_const() accepted an invalid sequence (probe 3, expected
-  sequence_has_a_zero_duration_fade).
+CMake Error at cmake/stripseq_compile_fail.cmake:56 (message):
+  build_const.cpp compiled with STRIPSEQ_PROBE=3; expected an error over
+  "sequence_has_a_zero_duration_fade".
 ```
 
-The header edit made the build reconfigure, and the probes caught it. Now see what they are catching that nothing else does. **Revert the header**, then in `cmake/stripseq_compile_fail.cmake` comment out the `set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS …)` call, and build once so the change takes effect. Make the same header edit again:
+The header edit made the build reconfigure, and the probes caught it. Now see what they are catching that nothing else does. **Revert the header**, then in `cmake/stripseq_compile_fail.cmake` comment out the `set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS …)` call in `_stripseq_probe_depends()`, and build once so the change takes effect. Make the same header edit again:
 
 ```sh
 cmake --build build && ./scripts/test.sh
@@ -585,7 +587,7 @@ A test framework and a test runner solve different problems, and the seam betwee
 - **[`build-variants-guide.md`](build-variants-guide.md)** — where the three binaries come from, and why the tests cannot be shared between them.
 - **[`dependencies-guide.md`](dependencies-guide.md)** — how `doctest::doctest` reaches the build in the first place, and where `doctest_discover_tests` is defined.
 - **`tests/layout.cpp`** — cases that check the build system rather than the code: that each variant's definitions reached the tests, that a knob a variant leaves unset has `config.h`'s documented default, and that a strip can be declared `constinit`.
-- **`cmake/stripseq_compile_fail.cmake` and `tests/compile_fail/build_const.cpp`** — §7 in full: about eighty lines of CMake and one probe file with twelve cases, then the same pattern once more for `config.h`'s capacity range.
+- **`cmake/stripseq_compile_fail.cmake` and `tests/compile_fail/build_const.cpp`** — §7 in full: one function that compiles a probe, and the list of what each probe must say.
 - **[`constant-initialisation-guide.md`](constant-initialisation-guide.md) §4** — what the probes are testing: how `build_const()` turns an invalid sequence into a compile error that names it.
 - **`tests/cookbook.cpp`** — where the suite becomes an acceptance test: the eleven cookbook recipes, each with property assertions and a golden-frame hash.
 - **`tests/fuzz.cpp`** — §9 in full: the generator, the model, every property, and the seeded loop that drives them.

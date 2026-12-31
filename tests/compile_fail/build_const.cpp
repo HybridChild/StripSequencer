@@ -1,7 +1,7 @@
-/* Probe for cmake/stripseq_compile_fail.cmake: one translation unit, compiled
- * once per case with STRIPSEQ_PROBE set to that case's number. Every case but
- * the first must be refused: a sequence that breaks one of build_const()'s
- * rules, a capacity out of range, or a Sequence made from a temporary.
+/* Probe for stripseq_check_build_const() in cmake/stripseq_compile_fail.cmake:
+ * one translation unit, compiled once per case with STRIPSEQ_PROBE set to that
+ * case's number. Every case but the first must be refused: a sequence that
+ * breaks one of build_const()'s rules, or a capacity out of range.
  *
  * Not part of any target. It is compiled only by try_compile, which reports
  * whether it compiled and what the compiler said.
@@ -36,6 +36,4 @@ constexpr auto probe = SequenceBuilder<1>{}.hold(colors::red, 0).build_const();
 constexpr auto probe = SequenceBuilder<0>{}.build_const();
 #elif STRIPSEQ_PROBE == 10   /* steps are counted in a uint8_t */
 constexpr auto probe = SequenceBuilder<256>{}.hold(colors::red, 500).build_const();
-#elif STRIPSEQ_PROBE == 11   /* a Sequence outliving the storage it refers to */
-constexpr Sequence probe = SequenceBuilder<1>{}.hold(colors::red, 500).build_const();
 #endif

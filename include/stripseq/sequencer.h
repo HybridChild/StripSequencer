@@ -65,6 +65,14 @@ concept wrapping_tick = requires(T t) { t %= t; } && T(-1) > T(0) && sizeof(T) <
 
 class Sequencer {
 public:
+    constexpr Sequencer() = default;
+
+    /* Never copied: a segment refers to its sequencer, so nothing on a strip
+     * would follow what is done to a copy, and a function that took one by
+     * value would play it to no effect. Pass a reference. */
+    Sequencer(const Sequencer&) = delete;
+    Sequencer& operator=(const Sequencer&) = delete;
+
     /* Playhead 0, not playing. A Sequence refers to its steps rather than
      * holding them, so the SequenceBuf behind s must outlive its use, as a
      * segment's sequencer and the strip's buffer must, and a rebuild into it
