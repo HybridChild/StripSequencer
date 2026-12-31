@@ -102,7 +102,14 @@ if(STRIPSEQ_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/tests/sequencer.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/segment.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/strip.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/zephyr_adapter.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/docs.cpp)
+
+    # On this one file, so that nothing else here can include a Zephyr header,
+    # real or fake.
+    set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/tests/zephyr_adapter.cpp
+        PROPERTIES INCLUDE_DIRECTORIES
+        "${CMAKE_CURRENT_LIST_DIR}/zephyr/include;${CMAKE_CURRENT_LIST_DIR}/tests/fake_zephyr")
 
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_variant.cmake)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_compile_fail.cmake)
@@ -115,6 +122,7 @@ if(STRIPSEQ_BUILD_TESTS)
     stripseq_check_config_range()
     stripseq_check_misuse()
     stripseq_check_settings()
+    stripseq_check_zephyr_adapter()
 
     # The C++ of the two documents, for tests/docs.cpp to include.
     stripseq_compile_docs(tests/docs.cpp README.md docs/FEATURES.md)

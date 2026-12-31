@@ -1,7 +1,7 @@
 # What must not build: an invalid sequence given to build_const(), a capacity
-# out of range, mistakes the types refuse, such as copying a strip, and an
-# application whose settings are not the library's. A test case cannot reach any
-# of them, because a file that fails to build cannot also be the file that runs
+# out of range, mistakes the types refuse, such as copying a strip, an application
+# whose settings are not the library's, and a strip that the Zephyr adapter cannot
+# drive as described. A test case cannot reach any of them, because a file that fails to build cannot also be the file that runs
 # the check.
 #
 # So the checks run at configure time instead. try_compile builds a probe from
@@ -12,21 +12,23 @@
 #   stripseq_check_config_range()
 #   stripseq_check_misuse()
 #   stripseq_check_settings()
+#   stripseq_check_zephyr_adapter()
 
 # Captured here: inside a function, CMAKE_CURRENT_LIST_DIR is the caller's.
 set(_stripseq_compile_fail_dir ${CMAKE_CURRENT_LIST_DIR}/../tests/compile_fail)
 
-# stripseq_probe(<probe> <expect> [LINK] <definition>...)
+# stripseq_probe(<probe> <expect> [LINK] [INCLUDES <dir>...] <definition>...)
 #
 # Compiles tests/compile_fail/<probe> with the definitions, and with LINK links
-# it into a program with the library's sources. Given an empty <expect> it must
+# it into a program with the library's sources. INCLUDES adds to the library's
+# own include directory, and comes last. Given an empty <expect> it must
 # build. Otherwise it must fail, and the compiler's output
 # must match <expect>, because failing is not enough on its own: a probe broken
 # for some unrelated reason -- a missing include, a typo -- fails too, and would
 # pass silently. For the same reason every probe has a case that must build,
 # which catches one that cannot build at all.
 function(stripseq_probe probe expect)
-    cmake_parse_arguments(PARSE_ARGV 2 _probe "LINK" "" "")
+    cmake_parse_arguments(PARSE_ARGV 2 _probe "LINK" "" "INCLUDES")
 
     # Without LINK a probe has no main(), and stops at the compiler. The target
     # type is local to this function, so it reaches no other try_compile in the
@@ -56,7 +58,7 @@ function(stripseq_probe probe expect)
     try_compile(_ok
         ${CMAKE_CURRENT_BINARY_DIR}/compile_fail/${_dir}
         SOURCES ${_sources}
-        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${STRIPSEQ_INCLUDE_DIR}"
+        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${STRIPSEQ_INCLUDE_DIR};${_probe_INCLUDES}"
         COMPILE_DEFINITIONS ${_definitions}
         CXX_STANDARD 20
         CXX_STANDARD_REQUIRED ON
@@ -163,4 +165,36 @@ function(stripseq_check_settings)
     stripseq_probe(settings.cpp "rgb_2_segments" LINK STRIPSEQ_PROBE=2 ${_library})
 
     message(STATUS "an application with other settings than the library does not link")
+endfunction()
+
+# The Zephyr adapter refuses a devicetree, a setting or a buffer that would light
+# the wrong LEDs. The first cases are the same in both builds, and the color
+# mapping is read only with the white channel.
+function(stripseq_check_zephyr_adapter)
+    set(_module ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../zephyr/include)
+    set(_fakes ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/fake_zephyr)
+    _stripseq_probe_depends(zephyr_adapter.cpp
+        strip.h segment.h sequencer.h sequence.h color.h arithmetic.h config.h)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${_module}/stripseq/zephyr/led_strip.h)
+
+    foreach(_white 0 1)
+        stripseq_probe(zephyr_adapter.cpp ""
+            STRIPSEQ_PROBE=0 STRIPSEQ_WHITE_CHANNEL=${_white} INCLUDES ${_module} ${_fakes})
+        stripseq_probe(zephyr_adapter.cpp "set CONFIG_LED_STRIP=y"
+            STRIPSEQ_PROBE=1 STRIPSEQ_WHITE_CHANNEL=${_white} INCLUDES ${_module} ${_fakes})
+        stripseq_probe(zephyr_adapter.cpp "not a whole number of pixels"
+            STRIPSEQ_PROBE=3 STRIPSEQ_WHITE_CHANNEL=${_white} INCLUDES ${_module} ${_fakes})
+    endforeach()
+    stripseq_probe(zephyr_adapter.cpp "the buffer cannot be passed through"
+        STRIPSEQ_PROBE=2 STRIPSEQ_WHITE_CHANNEL=0 INCLUDES ${_module} ${_fakes})
+    stripseq_probe(zephyr_adapter.cpp "exactly as many channels as an RGBW pixel"
+        STRIPSEQ_PROBE=4 STRIPSEQ_WHITE_CHANNEL=1 INCLUDES ${_module} ${_fakes})
+    foreach(_mapping 5 6)
+        stripseq_probe(zephyr_adapter.cpp
+            "color_mapping_must_name_red_green_blue_and_white_once_each"
+            STRIPSEQ_PROBE=${_mapping} STRIPSEQ_WHITE_CHANNEL=1 INCLUDES ${_module} ${_fakes})
+    endforeach()
+
+    message(STATUS "the Zephyr adapter refuses every strip it cannot drive")
 endfunction()

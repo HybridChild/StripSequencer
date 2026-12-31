@@ -282,7 +282,7 @@ cmake -S . -B build
 ```
 
 ```
-CMake Error at cmake/stripseq_compile_fail.cmake:75 (message):
+CMake Error at cmake/stripseq_compile_fail.cmake:77 (message):
   build_const.cpp failed to compile with STRIPSEQ_PROBE=3, but not over
   "sequence_has_a_zero_duration_fade":
   ...
@@ -314,7 +314,7 @@ cmake --build build
 
 ```
 [0/1] Re-running CMake...
-CMake Error at cmake/stripseq_compile_fail.cmake:72 (message):
+CMake Error at cmake/stripseq_compile_fail.cmake:74 (message):
   build_const.cpp compiled with STRIPSEQ_PROBE=3; expected an error over
   "sequence_has_a_zero_duration_fade".
 ```
