@@ -28,7 +28,6 @@ classDiagram
     direction LR
     class PixelBuffer["uint8_t buffer[]"]
     SequenceBuilder ..> SequenceBuf : builds
-    SequenceBuf *-- "1..N" Step
     Sequence o-- "1" SequenceBuf : borrows
     Sequencer *-- "1" Sequence
     Strip *-- "0..MAX_SEGMENTS" Segment : owns copies

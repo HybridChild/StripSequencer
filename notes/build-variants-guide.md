@@ -25,7 +25,7 @@ This library has two compile-time macros, and it is tempting to treat them as on
 
 The first changes **how big an array is**. Code compiled with `STRIPSEQ_MAX_SEGMENTS=4` and code compiled with `=16` still agree about what a `Segment` is and what painting one does; they disagree only about a capacity, and every function still means the same thing.
 
-The second changes **what the code is**. `STRIPSEQ_WHITE_CHANNEL` adds a member to `Color`, which changes `sizeof(Color)`, `sizeof(Step)`, the layout of everything containing one, and `Strip::bytes_per_pixel`.
+The second changes **what the code is**. `STRIPSEQ_WHITE_CHANNEL` adds a member to `Color`, which changes `sizeof(Color)`, the size of every step, the layout of everything containing one, and `Strip::bytes_per_pixel`.
 
 The line between the two is not "does it affect behaviour" — both do. It is **whether two translation units compiled with different values can be linked into one program without lying to each other**. For a capacity, mostly yes. For a layout, never, and silently: as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6 shows, the two halves export identical symbols and link cleanly.
 
@@ -33,7 +33,7 @@ The line between the two is not "does it affect behaviour" — both do. It is **
 
 The reflex when reading `#if STRIPSEQ_WHITE_CHANNEL` in a modern C++ codebase is that it should have been a template parameter. For this particular knob, it could not have been.
 
-A template parameter can change a value, an algorithm, even a base class — but it cannot add a member to a type that other, non-template types embed by value. Making `Color<W>` a template means `Step<W>`, `Sequence<W>`, `Sample<W>`, `Segment<W>` and `Strip<W>` all follow, because each holds a `Color` directly, and then no two of them can be mixed and the parameter has infected the entire public surface. The macro puts the same decision in one place at the cost of one build per setting — which is what the rest of this guide is about.
+A template parameter can change a value, an algorithm, even a base class — but it cannot add a member to a type that other, non-template types embed by value. Making `Color<W>` a template means `SequenceBuf<N, W>`, `Sequence<W>`, `Sample<W>`, `Segment<W>` and `Strip<W>` all follow, because each holds a `Color` directly, and then no two of them can be mixed and the parameter has infected the entire public surface. The macro puts the same decision in one place at the cost of one build per setting — which is what the rest of this guide is about.
 
 A capacity has no such constraint, and there the choice is open. This library makes it both ways. How many steps a sequence holds is a template parameter, `SequenceBuf<N>`, because a program has many sequences of different lengths and sizing them all alike would waste most of the space; the parameter stays out of the rest of the library because everything else refers to a sequence through a type that does not name it. How many segments a strip holds is a macro, because a program has one or two strips. The reasons are beside the macros, in `include/stripseq/config.h`.
 

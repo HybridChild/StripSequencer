@@ -58,7 +58,7 @@ static_assert(STRIPSEQ_MAX_SEGMENTS == 4, STRIPSEQ_DEFAULT_MSG);
 [[maybe_unused]] static uint8_t buffer[11 * Strip::bytes_per_pixel];
 [[maybe_unused]] constinit static Strip strip(buffer);
 
-/* sizeof(Color) and sizeof(Step) are asserted beside their declarations; the
+/* The sizes of a Color and a step are asserted beside their declarations; the
  * bytes a pixel takes in the buffer is the size the headers leave unchecked. */
 TEST_CASE("a pixel takes four bytes with the white channel and three without") {
     CHECK(Strip::bytes_per_pixel == (STRIPSEQ_WHITE_CHANNEL ? 4u : 3u));

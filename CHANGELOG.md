@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `set_pixel_delay()` clamps a delay too large to stagger rather than refusing it, and returns nothing.
 - **`Strip::brightness()` and `SequenceBuilder::endless()` are gone.** Your code chose the brightness, so keep the number there if you need to read it back. A sequence is endless whenever `repeat()` is left out.
 - `Sequence::loop_duration_ms()` and `total_duration_ms()` are private. `at()` says what a sequence shows and for how long.
+- `Step` is no longer part of the API. `fade_to()` and `hold()` are how steps are made.
 
 ### Added
 

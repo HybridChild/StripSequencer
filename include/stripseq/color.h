@@ -152,7 +152,8 @@ struct Color {
 };
 
 /* Asserted here rather than in a test, because every size argument downstream
- * -- Step's field order, Strip::bytes_per_pixel -- is derived from it. */
+ * -- detail::Step's field order, Strip::bytes_per_pixel -- is derived from
+ * it. */
 static_assert(sizeof(Color) == (STRIPSEQ_WHITE_CHANNEL ? 8 : 6),
               "Color has picked up padding -- check the channel members.");
 

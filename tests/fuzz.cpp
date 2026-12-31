@@ -117,14 +117,14 @@ constexpr uint8_t capacity = 8;
  * which a Sequence will not show, and so is also what expect() reads to work
  * out independently what at() should answer. */
 struct Model {
-    Step     steps[capacity] = {};
-    size_t   count = 0;
-    uint16_t repeats = 0;
-    bool     start_set = false;
-    bool     landing_set = false;
-    Color    start = colors::black;
-    Color    landing = colors::black;
-    Error    error = Error::None;
+    detail::Step steps[capacity] = {};
+    size_t       count = 0;
+    uint16_t     repeats = 0;
+    bool         start_set = false;
+    bool         landing_set = false;
+    Color        start = colors::black;
+    Color        landing = colors::black;
+    Error        error = Error::None;
 
     void add(Color c, uint32_t ms, Transition t) {
         if (error != Error::None)
@@ -134,7 +134,7 @@ struct Model {
         else if (count == capacity)
             error = Error::TooManySteps;
         else
-            steps[count++] = Step{c, t, ms};
+            steps[count++] = detail::Step{c, t, ms};
     }
 
     int64_t loop() const {
@@ -275,7 +275,7 @@ Expected expect(const Model& m, int32_t playhead) {
         begin += m.steps[i].duration_ms;
         ++i;
     }
-    const Step& step = m.steps[i];
+    const detail::Step& step = m.steps[i];
     const int64_t end = begin + step.duration_ms;
 
     if (step.transition == Transition::Step)

@@ -11,9 +11,9 @@
  * Zephyr-aware line anywhere in include/ or src/.
  *
  * STRIPSEQ_WHITE_CHANNEL changes *compiled behaviour* rather than a constant:
- * sizeof(Color), sizeof(Step) and Strip::bytes_per_pixel all follow it. No
- * single compiled artifact represents both settings, which is why the host
- * build compiles the whole library once for each -- see
+ * sizeof(Color), the size of every step and Strip::bytes_per_pixel all follow
+ * it. No single compiled artifact represents both settings, which is why the
+ * host build compiles the whole library once for each -- see
  * cmake/stripseq_variant.cmake.
  *
  * Macros rather than template parameters. For the white channel that is

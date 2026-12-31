@@ -86,7 +86,7 @@ Sample Sequence::at(int32_t playhead_ms) const {
         ++i;
     }
 
-    const Step& step = steps_[i];
+    const detail::Step& step = steps_[i];
     const uint32_t end = begin + step.duration_ms;
 
     if (step.transition == Transition::Step)
