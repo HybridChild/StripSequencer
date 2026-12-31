@@ -125,26 +125,26 @@ Done to `Sequencer` (§10 Exercise 8), seven mutants give this:
 | Planted in `src/sequencer.cpp` | Killed by |
 | --- | --- |
 | `play()` loses its guard, so a second `play()` restarts | play while playing and pause while paused change nothing |
-| an endless remainder is not folded up when negative | the largest stagger at either end …; seek reads back exactly …; seek to either end …; a negative playhead plays toward 0; an endless playhead is its position modulo the loop …; an endless playhead is exact on the longest loop … |
+| an endless remainder is not folded up when negative | the largest stagger at either end …; seek reads back exactly …; seek to either end …; a negative playhead plays toward 0; an endless playhead is its position modulo the loop …; an endless playhead is exact on the longest loop …; an empty sequence left playing … |
 | `pause()` stores the narrowed `playhead(now)` instead of `position(now)` | pause keeps the position itself, not the narrowed playhead |
 | the finite clamp loses its lower bound | the largest stagger at either end …; pause keeps the position itself …; seek to either end …; a finite playhead is its position clamped … |
-| the finite clamp loses its upper bound | the largest stagger at either end …; seek to either end …; a finite playhead is its position clamped …; a finite sequence left playing for 60 days … |
+| the finite clamp loses its upper bound | seek to either end …; a finite playhead is its position clamped …; a finite sequence left playing for 60 days … |
 | `pause()` gains a guard, `if (!playing_) return;` | nothing |
-| the narrowing loses its check for a zero-length loop | an empty sequence left playing does not divide by zero — for the wrong reason |
+| the narrowing loses its check for a zero-length loop | an empty sequence left playing does not divide by zero, and with nothing loaded, a ColorFn gets the time since play … — for the wrong reason |
 
 Five die for the reason their tests are named for, which is the suite working. The last two are the ones worth reading closely: one survives every test, and the other dies, but not of what its test is named for.
 
 **An equivalent mutant: the code did not matter.** `pause()` stores `position(now)`, and while paused `position()` answers the stored value without reading anything else. So pausing twice stores the same value twice, with or without a guard against it, and no test can tell the difference because there is no difference. No new test is the right response. The right response is to understand why — and then, usually, to delete the code that does not matter, with a comment saying why it is not needed, which is what `Sequencer::pause()` has. A survivor is either a gap in the tests or a line that cannot change behaviour; deciding which is the work, and either answer improves something.
 
-**A mutant killed for the wrong reason: the test saw the answer, not the bug.** `tests/sequencer.cpp` has a case named for exactly the last mutant — "an empty sequence left playing does not divide by zero" — and with the guard deleted it fails on an Apple Silicon Mac. Read the failures, though: every one is a check that `playhead()` answers 0, which it no longer does. The division happens, and the test cannot see it. What it sees is the wrong answer that the division happened to produce on this machine.
+**A mutant killed for the wrong reason: the test saw the answer, not the bug.** `tests/sequencer.cpp` has a case named for exactly the last mutant — "an empty sequence left playing does not divide by zero" — and with the guard deleted it fails on an Apple Silicon Mac. Read the failures, though: every one is a check of what `playhead()` answers, which for an empty sequence is the time since `play()`, modulo 2²⁹ ms. The division happens, and the test cannot see it. What it sees is the wrong answer that the division happened to produce on this machine.
 
 Integer division by zero is undefined behaviour in C++, and what actually happens is whatever the machine does:
 
-- **arm64** (Apple Silicon): `UDIV` by zero returns 0, without trapping. `Sequencer::playhead()` takes its remainder in two parts: the position's high 32 bits by a hardware `%`, which the compiler computes as `hi - (hi / loop) * loop`, and then the low 32 bits brought down one at a time, subtracting the loop whenever what is left reaches it. With a zero quotient the first part leaves the high word as it was; with a zero loop the second subtracts nothing and shifts the high word out. So the mutated code returns the low 32 bits of the elapsed time, and the check that expects 0 fails.
+- **arm64** (Apple Silicon): `UDIV` by zero returns 0, without trapping. `Sequencer::playhead()` takes its remainder in two parts: the position's high 32 bits by a hardware `%`, which the compiler computes as `hi - (hi / loop) * loop`, and then the low 32 bits brought down one at a time, subtracting the loop whenever what is left reaches it. With a zero quotient the first part leaves the high word as it was; with a zero loop the second subtracts nothing and shifts the high word out. So the mutated code returns the low 32 bits of the elapsed time. That is the right answer until 2²⁹ ms have passed, about 6.2 days, and the check at 20 days fails.
 - **x86-64:** `DIV` by zero raises a divide-error exception, and the process dies with `SIGFPE`. The same test crashes.
 - **Cortex-M7** — this project's target: the high word's remainder is the same hardware `UDIV`, and left to itself it would return 0 as arm64's does. But Zephyr sets `DIV_0_TRP` at boot, in `z_arm_fault_init()` (`arch/arm/core/cortex_m/fault.c:1266`), and with that bit set a `UDIV` or `SDIV` by zero raises a UsageFault instead. `usage_fault()` (`fault.c:501`) reports it as a division by zero, and the kernel treats it as fatal. On the bench board the mutant would stop the firmware the first time `playhead()` is asked about an empty sequence.
 
-Three machines, three behaviours, and the one that runs the tests is the most forgiving: the host carries on with a wrong answer, and catches the mutant only because that answer is not 0. It is not 0 everywhere it is asked, either — 2⁴⁰ ms has a low word of 0, and that check passes. Had the test checked only that the segment shows black — which `at()` answers for an empty sequence whatever playhead it is given — it would pass on the host, and the board would fault. A passing test proves the code behaved on that machine; for code with undefined behaviour in it, that is not the same as correct, and a test cannot be written to tell them apart on the machine that forgives it.
+Three machines, three behaviours, and the one that runs the tests is the most forgiving: the host carries on, and catches the mutant only where the answer it carries on with is wrong. At 0, 1 and 999 ms it is right, and those checks pass. Had the test stopped there, or checked only that the segment shows black — which `at()` answers for an empty sequence whatever playhead it is given — it would pass on the host, and the board would fault. A passing test proves the code behaved on that machine; for code with undefined behaviour in it, that is not the same as correct, and a test cannot be written to tell them apart on the machine that forgives it.
 
 What can tell them apart is a build that turns undefined behaviour into a failure on every machine. UBSan (`-fsanitize=undefined`) instruments each division, signed operation and shift with a check of the operation's preconditions, so with it the same case fails on arm64 for the reason it is named for (§10 Exercise 9). The general lesson is the reason CI runs the host suite under sanitizers at all: **the host is one particular machine, and the sanitizer is the closest thing to running on all of them.**
 
@@ -382,7 +382,7 @@ The first five each print the failing case names from the table in §8, then a s
 
 ```
 TEST CASE:  play while playing and pause while paused change nothing
-[doctest] test cases:    109 |    108 passed | 1 failed | 1 skipped
+[doctest] test cases:    107 |    106 passed | 1 failed | 1 skipped
 ```
 
 The sixth prints only the summary, with nothing failed. Before reverting it, work out why no test could fail: trace `pause()` twice in a row by hand, and look at what `position()` reads while `playing_` is false.
@@ -433,7 +433,7 @@ exit 0
 
 The x86-64 build prints nothing and exits with 136, which is 128 + 8, signal 8 being `SIGFPE`; an interactive shell adds its own line naming the floating-point exception, though no floating point is involved. The UBSan build reports the division and then, like arm64, carries on.
 
-Now the library. In `Sequencer::playhead()`, delete the two lines `if (loop == 0)` and `return 0;`, and run the case named for this bug in the ordinary build and in a UBSan one:
+Now the library. In `Sequencer::playhead()`, delete the two lines `if (loop == 0)` and `loop = empty_loop_ms;`, and run the case named for this bug in the ordinary build and in a UBSan one:
 
 ```sh
 cd "$REPO"
@@ -445,25 +445,25 @@ cmake --build build-ubsan --target tests_default && ./build-ubsan/tests_default 
 The ordinary build fails on Apple Silicon, and the failures say nothing about division:
 
 ```
-tests/sequencer.cpp:482: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NOT correct!
-  values: CHECK( 1 == 0 )
-  logged: elapsed := 1
+tests/sequencer.cpp:475: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
+  values: CHECK( -1 == 536870911 )
+  logged: elapsed := -1
 
-tests/sequencer.cpp:482: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NOT correct!
-  values: CHECK( 999 == 0 )
-  logged: elapsed := 999
+tests/sequencer.cpp:475: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
+  values: CHECK( 1728000000 == 117387264 )
+  logged: elapsed := 1728000000
 ```
 
-`1` and `999` are the low 32 bits of the elapsed time, as §8 works out, and so are the other failures; 2⁴⁰ ms is missing from them because its low word is 0. The UBSan build stops at the cause instead:
+`-1` and `1728000000`, which is 20 days, are the low 32 bits of the elapsed time, as §8 works out. The checks at 0, 1 and 999 ms are missing from the failures because there that is the right answer, and the one at 2⁴⁰ ms because both answers are 0. The UBSan build stops at the cause instead:
 
 ```
-src/sequencer.cpp:41:49: runtime error: division by zero
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior src/sequencer.cpp:41:49
+src/sequencer.cpp:46:49: runtime error: division by zero
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior src/sequencer.cpp:46:49
 ===============================================================================
-tests/sequencer.cpp:476:
+tests/sequencer.cpp:467:
 TEST CASE:  an empty sequence left playing does not divide by zero
 
-tests/sequencer.cpp:476: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+tests/sequencer.cpp:467: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
 ```
 
 `-fno-sanitize-recover=all` makes the first report abort the process, which doctest reports as a crash in the case that was running. **Revert it**, rebuild `build-ubsan`, and the case passes there too. `build-ubsan` matches the `build*/` pattern, so it is ignored by git and removed by `scripts/clean.sh`.
@@ -476,11 +476,11 @@ arm-none-eabi-objdump -d -C "$(find build-zephyr-strip_demo-nucleo_h753zi -name 
 ```
 
 ```
-  30:	fbb1 f4f0 	udiv	r4, r1, r0
-  34:	fb00 1114 	mls	r1, r0, r4, r1
+  36:	fbb0 f4f3 	udiv	r4, r0, r3
+  3a:	fb03 0014 	mls	r0, r3, r4, r0
 ```
 
-`udiv` divides the position's high word in `r1` by the loop in `r0`, and `mls` multiplies the quotient back and subtracts it, leaving the remainder: on a Cortex-M7 the whole `%` is these two instructions, with no call to any library. The guard is back in place by now, which changes nothing here, since it only decides whether this code is reached. With it deleted, `r0` is 0 for an empty sequence, and this `udiv` is the instruction `DIV_0_TRP` traps; the report `usage_fault()` prints begins `***** USAGE FAULT *****` and then `Division by zero` (`fault.c:505` and `:510`).
+`udiv` divides the position's high word in `r0` by the loop in `r3`, and `mls` multiplies the quotient back and subtracts it, leaving the remainder: on a Cortex-M7 the whole `%` is these two instructions, with no call to any library. The guard is back in place by now, which changes nothing here, since it only decides which loop reaches this code. With it deleted, `r3` is 0 for an empty sequence, and this `udiv` is the instruction `DIV_0_TRP` traps; the report `usage_fault()` prints begins `***** USAGE FAULT *****` and then `Division by zero` (`fault.c:505` and `:510`).
 
 A core without a divide instruction makes a fourth machine. On a Cortex-M0 the same `%` is a call to libgcc's `__aeabi_uidivmod`, and the M0 has no `DIV_0_TRP` to trap with, so the zero divisor is the routine's own business:
 

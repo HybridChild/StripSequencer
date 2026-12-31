@@ -465,15 +465,17 @@ TEST_CASE("no_sequence unloads: black, held forever, wherever the clock is") {
 }
 
 TEST_CASE("an empty sequence left playing does not divide by zero") {
+    /* It has no loop of its own to wrap by, so it keeps time on the longest. */
     Sequencer seq;
     seq.load(no_sequence);
     seq.play(5000);
-    for (int64_t elapsed : {int64_t{0}, int64_t{1}, int64_t{999}, 20 * ms_per_day, two_40}) {
+    for (int64_t elapsed : {int64_t{-1}, int64_t{0}, int64_t{1}, int64_t{999}, 20 * ms_per_day,
+                            two_40}) {
         CAPTURE(elapsed);
-        CHECK(seq.playhead(5000 + elapsed) == 0);
+        CHECK(seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms));
         CHECK(seq.sequence().at(seq.playhead(5000 + elapsed)).color == colors::black);
     }
     seq.pause(5000 + 20 * ms_per_day);
     seq.play(0);
-    CHECK(seq.playhead(1) == 0);
+    CHECK(seq.playhead(1) == mod_loop(20 * ms_per_day + 1, longest_total_ms));
 }

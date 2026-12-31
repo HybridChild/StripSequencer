@@ -95,7 +95,12 @@ public:
      * sequence, [-2^30, 2^30] for a finite one. Both are exact through at(),
      * which reads an endless playhead modulo the loop and shows a finite one's
      * start color below 0 and its landing color past its total. A segment asks
-     * once per render() and staggers every pixel from the answer. */
+     * once per render() and staggers every pixel from the answer.
+     *
+     * With nothing loaded it runs all the same, on a loop of 2^29 ms, so a
+     * ColorFn that draws from time alone needs no sequence: play(now) is
+     * enough, and the playhead counts the milliseconds since. It comes back to
+     * 0 every 6.2 days, where a pattern keyed off it jumps once. */
     int32_t playhead(int64_t now_ms) const;
 
     template <wrapping_tick T> int32_t playhead(T) const = delete;

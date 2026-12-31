@@ -12,12 +12,12 @@
 
 #include <stripseq/stripseq.h>
 
-/* One fire, in one palette. Each draw is a ColorFn, for a segment on the
- * timebase with no stagger: it reads the playhead as a time that is never
- * negative. Pixel 0 is the base, and the fire scales to whatever count it is
- * given. Every fire has the same shape; only the colors differ. Its colors
- * look as bright as the black body's only at the strip brightness it names,
- * which the application sets along with the draw. */
+/* One fire, in one palette. Each draw is a ColorFn, for a segment on a
+ * sequencer with nothing loaded and no stagger: it reads the playhead as a time
+ * that is never negative. Pixel 0 is the base, and the fire scales to whatever
+ * count it is given. Every fire has the same shape; only the colors differ. Its
+ * colors look as bright as the black body's only at the strip brightness it
+ * names, which the application sets along with the draw. */
 struct Flame {
     const char*       name;
     stripseq::ColorFn draw;

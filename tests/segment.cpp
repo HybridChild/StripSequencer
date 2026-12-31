@@ -391,32 +391,29 @@ TEST_CASE("removing a ColorFn brings the sequence back, under the same stagger")
     CHECK(same_bytes(a, b, kBytes));
 }
 
-static_assert(Sequence(timebase).total_duration_ms() == hold_forever, "timebase is endless");
-static_assert(Sequence(timebase).loop_duration_ms() == uint32_t{1} << 29, "the longest loop accepted");
-
-TEST_CASE("timebase hands a ColorFn the time since play, until it wraps at 2^29 ms") {
+TEST_CASE("with nothing loaded, a ColorFn gets the time since play, until it wraps at 2^29 ms") {
     Sequencer seq;
-    seq.load(timebase);
     seq.play(5000);
     Segment s(0, kPixels, seq);
     s.set_color_fn(recorded);
     uint8_t buffer[kBytes];
 
     constexpr int64_t wrap = int64_t{1} << 29;
-    for (int64_t since : {int64_t{0}, int64_t{1}, int64_t{400}, int64_t{5} * 24 * 3600 * 1000,
+    for (int64_t since : {int64_t{0}, int64_t{1}, int64_t{400}, 5 * ms_per_day,
                           wrap - 1, wrap, wrap + 400, 3 * wrap + 7}) {
         CAPTURE(since);
         for (Call& c : calls)
             c = {};
-        render_alone(s, buffer, 5000 + since);
+        CHECK(render_alone(s, buffer, 5000 + since) == 0);
         REQUIRE(calls[0].seen);
         CHECK(calls[0].playhead_ms == since % wrap);
         CHECK_FALSE(finished_alone(s, seq, 5000 + since));
     }
 
-    /* Without the ColorFn, its one step shows. */
+    /* Without the ColorFn, the empty sequence shows, and it never changes. */
     s.set_color_fn(nullptr);
-    CHECK(render_alone(s, buffer, 5000 + 1234) == static_cast<uint32_t>(wrap - 1234));
+    CHECK(render_alone(s, buffer, 5000 + 1234) == hold_forever);
+    CHECK_FALSE(finished_alone(s, seq, 5000 + 1234));
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
 }

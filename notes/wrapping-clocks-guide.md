@@ -134,10 +134,10 @@ This library widens. Moving the origin works, but its reasoning touches every en
 A wide position is exact, but the code that consumes it works in `int32_t`. Each pixel staggers the sequencer's playhead by its own offset, and that per-pixel arithmetic is the hot loop, which is no place for 64-bit operations. So `Sequencer::playhead()` hands out the position *narrowed*, into a range that any stagger can be taken from without leaving `int32_t`:
 
 ```cpp
-if (sequence_->total_duration_ms() == hold_forever) {
-    const uint32_t loop = sequence_->loop_duration_ms();
+if (sequence_.total_duration_ms() == hold_forever) {
+    uint32_t loop = sequence_.loop_duration_ms();
     if (loop == 0)
-        return 0;
+        loop = empty_loop_ms;
     const uint64_t magnitude = p < 0 ? 0 - static_cast<uint64_t>(p) : static_cast<uint64_t>(p);
     const uint32_t into_loop = remainder(magnitude, loop);
     return static_cast<int32_t>(p < 0 && into_loop != 0 ? loop - into_loop : into_loop);
@@ -148,7 +148,7 @@ const int64_t clamped = p < -finite_limit_ms ? -finite_limit_ms
 return static_cast<int32_t>(clamped);
 ```
 
-Both are exact through `at()`, which is what lets them apply on every path. An endless sequence's playhead is the position modulo the loop, which is what `at()` would read it as anyway; the remainder is of the magnitude and folded back up because C++'s `%` takes the sign of the dividend ([`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §2–§3); `remainder()` is the 64-bit remainder in 32-bit pieces that §4 counted the cost of. A finite sequence's is the position clamped to 2³⁰ ms, about 12.4 days, either side of zero: everything past the end shows the landing color and everything before the start shows the start color, so a value far out stands for every value beyond it. A sequence with no steps has a loop of zero and answers 0, since the remainder would divide by zero and `at()` answers black whatever it is asked.
+Both are exact through `at()`, which is what lets them apply on every path. An endless sequence's playhead is the position modulo the loop, which is what `at()` would read it as anyway; the remainder is of the magnitude and folded back up because C++'s `%` takes the sign of the dividend ([`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §2–§3); `remainder()` is the 64-bit remainder in 32-bit pieces that §4 counted the cost of. A finite sequence's is the position clamped to 2³⁰ ms, about 12.4 days, either side of zero: everything past the end shows the landing color and everything before the start shows the start color, so a value far out stands for every value beyond it. A sequence with no steps has a loop of zero, which the remainder would divide by. `at()` answers black for it whatever it is asked, so any other loop will do, and it gets the longest the builder accepts, 2²⁹ ms.
 
 Note that the clamp is the very thing §4 called a trap. It is safe here for one reason: the difference underneath is `int64_t`, so it cannot have gone wrong before the clamp sees it. **Clamping an answer is sound exactly when the value it clamps was computed in a type that could not overflow on the way** (§11, Exercise 3 breaks that and watches the trap return).
 
@@ -364,23 +364,23 @@ cd "$REPO" && cmake --build build --target tests_default && ./build/tests_defaul
 ```
 TEST CASE:  a finite sequence left playing for 60 days stays on its landing color
 
-tests/sequencer.cpp:436: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
+tests/sequencer.cpp:432: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
   values: CHECK( rgb(0, 0, 0) == rgb(0, 65535, 0) )
   logged: day := 25
 
-tests/sequencer.cpp:437: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
+tests/sequencer.cpp:433: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
   values: CHECK( 1073741824 == 4294967295 )
   logged: day := 25
 
-tests/sequencer.cpp:436: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
+tests/sequencer.cpp:432: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
   values: CHECK( rgb(0, 0, 0) == rgb(0, 65535, 0) )
   logged: day := 49
 
-tests/sequencer.cpp:437: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
+tests/sequencer.cpp:433: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
   values: CHECK( 61367096 == 4294967295 )
   logged: day := 49
 
-tests/sequencer.cpp:439: ERROR: CHECK( seq.playhead(777777 + 60 * ms_per_day) == limit_ms ) is NOT correct!
+tests/sequencer.cpp:435: ERROR: CHECK( seq.playhead(777777 + 60 * ms_per_day) == limit_ms ) is NOT correct!
   values: CHECK( 889032704 == 1073741824 )
 ```
 
@@ -401,13 +401,13 @@ cmake --build build --target tests_default && ./build/tests_default -tc='play wh
 ```
 TEST CASE:  play while playing and pause while paused change nothing
 
-tests/sequencer.cpp:285: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
+tests/sequencer.cpp:281: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
   values: CHECK( 1000 == 700 )
 
-tests/sequencer.cpp:286: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
+tests/sequencer.cpp:282: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
   values: CHECK( 1300 == 1000 )
 
-tests/sequencer.cpp:289: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
+tests/sequencer.cpp:285: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
   values: REQUIRE( 1800 == 1500 )
 ```
 

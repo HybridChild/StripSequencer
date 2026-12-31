@@ -23,6 +23,11 @@ namespace {
  * does not know which segments read from it. */
 constexpr int64_t finite_limit_ms = int64_t{1} << 30;
 
+/* What the playhead wraps by when the sequence is empty and has no loop of its
+ * own: the longest one the builder accepts, so a ColorFn that keeps time by it
+ * sees it come round as seldom as possible. */
+constexpr uint32_t empty_loop_ms = uint32_t{1} << 29;
+
 /* n % d, for a d of at most 2^31, in 32-bit arithmetic only. A 64-bit `%` is
  * a call into libgcc on every Cortex-M, and this is the one place the library
  * would make it.
@@ -87,17 +92,17 @@ int32_t Sequencer::playhead(int64_t now_ms) const {
     const int64_t p = position(now_ms);
 
     if (sequence_.total_duration_ms() == hold_forever) {
-        /* Endless: at() reads modulo the loop anyway, so this is exact. An
-         * empty sequence has a loop of zero and nothing to wrap by, and at()
-         * answers black whatever it is asked.
+        /* Endless: at() reads modulo the loop anyway, so this is exact. For an
+         * empty sequence it answers black whatever it is asked, which leaves
+         * the choice of loop free.
          *
          * The remainder is taken of p's magnitude, unsigned, and a negative p
          * folded back up by hand, because in C++ `p % loop` takes the sign of
          * p. Negated in uint64_t, so INT64_MIN is no special case. The builder
          * holds the loop to 2^29 ms, inside what remainder() can divide by. */
-        const uint32_t loop = sequence_.loop_duration_ms();
+        uint32_t loop = sequence_.loop_duration_ms();
         if (loop == 0)
-            return 0;
+            loop = empty_loop_ms;
         const uint64_t magnitude = p < 0 ? 0 - static_cast<uint64_t>(p) : static_cast<uint64_t>(p);
         const uint32_t into_loop = remainder(magnitude, loop);
         return static_cast<int32_t>(p < 0 && into_loop != 0 ? loop - into_loop : into_loop);

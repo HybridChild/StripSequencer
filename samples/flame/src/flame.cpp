@@ -366,7 +366,7 @@ static Color heat_color(const Palette& palette, uint16_t heat) {
  * application's choice, made by installing it. */
 template <const Palette& palette>
 static Sample burn(int32_t playhead_ms, uint16_t index, uint16_t count) {
-    const uint32_t t = static_cast<uint32_t>(playhead_ms);   /* timebase, unstaggered: never negative */
+    const uint32_t t = static_cast<uint32_t>(playhead_ms);   /* no sequence, no stagger: never negative */
     const uint32_t y = (2u * index + 1u) * 32768u / count;   /* the pixel's centre */
     const uint16_t body = flame_heat(y, t);
     const uint16_t ember = ember_heat(y, t, count);

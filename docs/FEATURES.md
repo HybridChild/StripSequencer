@@ -288,15 +288,25 @@ The hold is a contract rather than a hint. A caller that sleeps on the answer wi
 
 A playhead can be negative, or past the end of whatever the function has in mind, since each pixel's playhead is the sequencer's less its stagger.
 
-A function that draws from time alone, and never reads a step, still needs its segment's sequencer to be playing something. Load `timebase`: an endless sequence of one black step, as long as the builder allows, so the playhead the function receives counts milliseconds since `play()` and wraps back to 0 only every 2^29 ms, about 6.2 days.
+A function that draws from time alone needs no sequence at all. The playhead of a sequencer with nothing loaded runs like any other, so `play()` is enough, and the function receives the milliseconds since:
 
 ```cpp
-seq.load(timebase);
+// A new random eighth of the pixels, every 128 ms.
+static Sample sparkle(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
+    const auto t = static_cast<uint32_t>(playhead_ms);
+    const bool lit = hash(hash(index) + t / 128) % 8 == 0;
+    return {lit ? colors::rgbwhite : colors::black, 128 - t % 128};
+}
+
+seq.load(no_sequence);        // only if something was loaded before
 seq.play(now());
+
 Segment s(0, kPixels, seq);
-s.set_color_fn(flames[0].draw);   // a function of index and time, nothing stored
+s.set_color_fn(sparkle);
 strip.add(s);
 ```
+
+That playhead comes back to 0 every 2^29 ms, about 6.2 days, and a pattern drawn from it may jump once when it does.
 
 A `ColorFn` receives no settings of its own. One that needs some, such as a hash seeded per device, reads them from a variable at file scope.
 

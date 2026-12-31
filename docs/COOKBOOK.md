@@ -139,7 +139,7 @@ now = 2746   position 1746   returns 246
 now = 3010   position 2010   returns  10
 ```
 
-So `seek(5000)` on a 1000 ms loop reads back 0: an endless sequence has no "5000 ms in" distinct from "0 ms in", and neither does anything that reads from it. A finite sequence's playhead is its position clamped to 2^30 ms, about 12.4 days, either side of zero — far enough past the end that every pixel has landed, and far enough before the start that every pixel shows the start color. A seeked position reads back exactly anywhere inside that range, so a paused progress bar reads back what it set.
+So `seek(5000)` on a 1000 ms loop reads back 0: an endless sequence has no "5000 ms in" distinct from "0 ms in", and neither does anything that reads from it. A sequencer with nothing loaded runs the same way, on a loop of 2^29 ms, which is what a `ColorFn` that draws [from time alone](FEATURES.md#drawing-with-a-function-colorfn) keeps time by. A finite sequence's playhead is its position clamped to 2^30 ms, about 12.4 days, either side of zero — far enough past the end that every pixel has landed, and far enough before the start that every pixel shows the start color. A seeked position reads back exactly anywhere inside that range, so a paused progress bar reads back what it set.
 
 ### The clock
 

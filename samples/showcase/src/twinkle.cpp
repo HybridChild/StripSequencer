@@ -44,7 +44,7 @@ static uint16_t spark(uint16_t index, uint32_t slot, uint32_t t) {
  * sparking about twice a second, something is nearly always mid-fade, and a
  * longer one would buy no sleep. */
 Sample twinkle(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
-    const uint32_t p = static_cast<uint32_t>(playhead_ms);   /* timebase, unstaggered: never negative */
+    const uint32_t p = static_cast<uint32_t>(playhead_ms);   /* no sequence, no stagger: never negative */
     const uint32_t slot = p / kSlotMs;
     const uint32_t t = p % kSlotMs;
     uint16_t v = spark(index, slot, t);
