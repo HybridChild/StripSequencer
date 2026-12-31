@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking
 
-- **Gamma correction is always on**, and `STRIPSEQ_GAMMA` and `CONFIG_STRIPSEQ_GAMMA` are removed. Delete the setting from your build. If you had turned gamma off, linear output is no longer available: every color passes through the table on its way to the buffer.
+- **Gamma correction is always applied**, and is no longer a build option. Linear output is a [non-goal](docs/DESIGN.md#non-goals).
 
 ### Added
 

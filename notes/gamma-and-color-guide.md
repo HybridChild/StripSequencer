@@ -51,7 +51,7 @@ The curve has a price, and it is all at the dark end. It is steep near the top a
 
 Inputs 1 to 21 all emit 0 under 2.5. That is not the table being wasteful: emitted byte 1 is the dimmest light the pixel can make, and those written values ask for less. **The bottom of a perceptual scale is below the bottom of an 8-bit linear one**, and no curve can put light there. A higher exponent spreads the visible range more evenly to the eye and loses more of the darkest levels to doing so.
 
-Without a table, written values would *be* emitted light, divided by 256, and fades would snap off again. The library has no switch for that, so its output is wrong for a chip or driver that applies a curve of its own: every level would be bent twice.
+Without a table, written values would *be* emitted light, divided by 256, and fades would snap off again. The table is there for LEDs that are linear in light, which is what addressable chips are. A chip or driver with a curve of its own would bend every level twice.
 
 ## 4. Sixteen bits in, eight out
 
