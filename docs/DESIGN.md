@@ -18,6 +18,7 @@ Part 1 starts from the problem and works out the mechanism that solves it. Part 
   - [One frame](#one-frame)
   - [Non-goals](#non-goals)
 - [Part 2: The decisions](#part-2-the-decisions)
+  - [Priorities](#priorities)
   - [Time](#time)
   - [Sequences](#sequences)
   - [The sequencer](#the-sequencer)
@@ -134,6 +135,8 @@ A **strip** holds a list of segments. `render(now)` draws one frame:
 
 ### Non-goals
 
+**A feature belongs in the library only if it needs something that exists only inside `render()`**: a pixel's place on the timeline, a color before it is cut to 8 bits, the order of painting, or the time of the next change. Everything else is a recipe. By that rule, or for the reason given, these are left out:
+
 - **Reading the clock and driving the hardware.** The time goes in as a number and the colors come out as bytes, so a host test runs exactly the code the device runs.
 - **State for each pixel.** The library's size and its memory do not depend on the length of the strip. An effect that builds on its own last frame, such as heat rising through a fire, keeps that memory in the application. Often it needs none: [`samples/flame`](../samples/flame/README.md) draws a fire from the time alone.
 - **Blending and transparency.** A `ColorFn` can already blend two sequences with `Color::lerp`. In the strip, every color would have to carry an alpha.
@@ -148,6 +151,16 @@ A **strip** holds a list of segments. `render(now)` draws one frame:
 - **A hook that hands over the buffer.** Whatever is drawn in one would lose the stagger, brightness, gamma and the hold, which a `ColorFn` keeps. The buffer is the application's own, so it can still draw in it after `render()`.
 
 ## Part 2: The decisions
+
+### Priorities
+
+When two good properties pull against each other, the higher one wins. Each has a price.
+
+1. **Every pixel shows what the description says for this instant**, in the first frame and in a late one, before the start and after the end, in either direction. The price is a 64-bit clock, which an application with a 32-bit tick has to extend.
+2. **There is one mechanism, and no list of effects.** The price is that the library remembers nothing about a pixel. An effect that builds on its own last frame keeps that memory in the application, and segments cover each other where they could have blended.
+3. **A malformed animation does not compile, and nothing in the frame loop can fail.** The price is C++20, and a builder that ends in two ways.
+4. **The cost of a frame is bounded, low on a Cortex-M0, and measured.** The price is arithmetic written by hand, in place of a 64-bit remainder and a division by 65535.
+5. **Flash and RAM are spent on the properties above.** Channels of 16 bits, for one, make a step 12 bytes.
 
 ### Time
 
