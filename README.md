@@ -11,13 +11,13 @@ A C++20 library that animates addressable LED strips, such as the WS2812, on mic
 
 You describe an animation once, as a list of colors and how long each takes. **StripSequencer** works out what every pixel shows at any moment, writes it into a buffer you own, and tells you how long until it changes. Your driver sends the buffer to the strip.
 
-- **One mechanism makes the common effects.** Every pixel shows the same description, and each can lag the one before it by a fixed time. With different numbers that is a blink, a comet, a rainbow, a wipe or a progress bar. For anything else, [a function of yours](docs/FEATURES.md#drawing-with-a-function) picks the colors.
+- **One mechanism makes the common effects.** Every pixel shows the same animation, and each can lag the one before it by a fixed time. Depending on the colors and the lag, that is a blink, a comet, a rainbow, a wipe or a progress bar. For anything else, [a function of yours](docs/FEATURES.md#drawing-with-a-function) picks the colors.
 - **It never drifts.** Colors are looked up from the time itself, so a frame that comes late shows what belongs there now, and animations that start together stay together.
-- **The device can sleep.** `render()` returns how long the picture stays as it is: draw again at your frame rate, after exactly *n* ms, or not until your code changes something.
+- **The device can sleep.** `render()` returns how long the picture stays as it is, so the device knows whether to draw again at its frame rate, after *n* ms, or not until your code changes something.
 - **Animations can overlap.** Lay an alert over a background, and when the alert goes, the background is where it would have been without it.
-- **A mistake in an animation is a compile error** that names the mistake. One built from user input returns an error instead, and nothing after that can fail.
+- **A mistake in an animation is a compile error** that names the mistake. An animation built from user input returns an error instead, and after that nothing can fail.
 
-It uses no heap, no exceptions, no RTTI and no floating point. It touches no hardware and reads no clock, so an animation can be tested on a laptop. The same repository is a CMake library for any platform and a Zephyr module. Strips with a white LED in every pixel are [a build option](#configuration), and [DESIGN.md](docs/DESIGN.md#non-goals) says what is left out and why.
+It uses no heap, no exceptions, no RTTI and no floating point. It touches no hardware and reads no clock, so an animation can be tested on a laptop. The same repository is a CMake library for any platform and a Zephyr module. [A build option](#configuration) adds support for strips with a white LED in every pixel. [DESIGN.md](docs/DESIGN.md#non-goals) says what is left out and why.
 
 ## Quick start
 
@@ -60,6 +60,8 @@ Zephyr's default minimal C++ library is enough. The module also hands the buffer
 
 ### Blink
 
+Here the whole strip blinks red. The sequence `kBlink` describes the animation, the `Sequencer` plays it, the `Segment` says which pixels show it, and the `Strip` draws them into the buffer:
+
 ```cpp
 #include <stripseq/stripseq.h>
 
@@ -94,7 +96,7 @@ int main() {
 
 `now()`, `send_to_strip()`, `wait_for_event()` and `sleep_ms()` stand for your platform's own.
 
-After a call that changes something, such as `play()` or `add()`, render again and do not wait out the last hold. A loop that sleeps therefore needs a way to be woken.
+After a call that changes something, such as `play()` or `add()`, render again at once, because the last hold did not take the change into account. A loop that sleeps therefore needs a way to be woken.
 
 Give the segment a [`pixel_delay`](docs/FEATURES.md#segments-and-pixel_delay), and the same red travels down the strip. The other common effects are among the [recipes](docs/FEATURES.md#recipes).
 
@@ -124,7 +126,7 @@ If the two differ, the program does not link. An undefined `stripseq::rgbw_4_seg
 | `Strip` with room for four segments, in RAM | 76 B | 76 B |
 | The buffer, in RAM | 3 B per pixel | 4 B per pixel |
 
-The flash figures are for a program that uses the whole API, built with GCC 16.2 at `-Os`. A Cortex-M0 also needs up to 330 B of the compiler's own routines, mostly for division, which many programs link already. The [footprint report](reports/footprint-0.2.0.md) has the details. Nothing but the buffer grows with the length of the strip.
+The flash figures are for a program that uses the whole API, built with GCC 16.2 at `-Os`. Building sequences at run time adds about 200 B. A Cortex-M0 also needs up to 330 B of the compiler's own routines, mostly for division, which many programs link already. The [footprint report](reports/footprint-0.2.0.md) has the details. Nothing but the buffer grows with the length of the strip.
 
 Drawing 60 pixels takes 0.5 to 2 ms on a Cortex-M0 at 48 MHz, and 18 to 59 µs on a Cortex-M7 at 480 MHz, depending on the animation. The [frame cost report](reports/frame-cost-0.2.0.md) has the cycles.
 
@@ -152,7 +154,7 @@ scripts/twister.sh                             # builds the samples in a Zephyr 
 scripts/ci-local                               # everything CI runs, or only the steps you name
 ```
 
-CI runs all of it on Ubuntu 26.04. The tests run with GCC 15 and Clang 21, with each again under the address and undefined-behavior sanitizers, and once with CMake 3.21. The bare-metal check uses Arm GCC 14.
+CI runs all of it on Ubuntu 26.04. The tests run with GCC 15 and Clang 21, then with each under the address and undefined-behavior sanitizers, and once more with CMake 3.21, the oldest supported. The bare-metal check uses Arm GCC 14.
 
 The scripts run on Linux and macOS, and on Windows under WSL. On macOS `g++` is Apple's Clang, so set `STRIPSEQ_GCC_SUFFIX` to name a real GCC, such as `-16` for Homebrew's `g++-16`.
 

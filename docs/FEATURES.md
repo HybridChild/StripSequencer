@@ -1,6 +1,6 @@
 # Features
 
-**StripSequencer** turns the description of an animation into the pixels of a strip. This guide introduces its features one at a time, each building on the ones before it, and ends with [recipes](#recipes) for the common effects. Why the library works this way is in [DESIGN.md](DESIGN.md).
+**StripSequencer** turns the description of an animation and the time into the pixels of a strip. This guide introduces its features one at a time, each building on the ones before it, and ends with [recipes](#recipes) for the common effects. Why the library works this way is in [DESIGN.md](DESIGN.md).
 
 Four types do the work, and each builds on the one before it:
 
@@ -62,7 +62,7 @@ constinit static Strip strip(buffer);   // takes the number of pixels from the b
 
 They also call `now()`, which stands for your platform's [clock](#the-clock).
 
-**A segment is copied onto the strip, and everything else is referred to.** The buffer, a sequencer that a segment shows and a sequence that a sequencer has loaded must live as long as they are in use. In static storage, as here, they do. Neither a `Strip` nor a `Sequencer` can be copied, so pass them to a function by reference.
+**A segment is copied onto the strip, and everything else is only referred to.** So the buffer, the sequencers and the sequences must live for as long as they are in use. In static storage, as here, they do. Neither a `Strip` nor a `Sequencer` can be copied, so pass them to a function by reference.
 
 `constinit` makes the compiler refuse a strip that would need code to run before `main()`. A buffer that is not a whole number of pixels does not compile either.
 
@@ -80,7 +80,9 @@ static constexpr auto kTraffic = SequenceBuilder<3>{}
 
 The light is green for four seconds, fades to amber in half a second, jumps to red for four seconds and starts over.
 
-The number in `SequenceBuilder<3>` is how many steps there is room for. What comes out is a `SequenceBuf<3>`, which takes 12 bytes for each step and 20 more, or 16 and 24 in an [RGBW build](#the-white-channel). Declare it `auto`. A function that takes a sequence of any size takes a `Sequence`, by value, and a `SequenceBuf` converts to it:
+The number in `SequenceBuilder<3>` is how many steps there is room for. The result is a `SequenceBuf<3>`, which you can declare `auto`. It takes 12 bytes for each step and 20 more, or 16 and 24 in an [RGBW build](#the-white-channel).
+
+To pass sequences of any size to a function, let it take a `Sequence` by value. A `SequenceBuf` converts to it:
 
 ```cpp
 void show(Sequence s) {
@@ -153,7 +155,7 @@ static constexpr auto kPowerOn = SequenceBuilder<1>{}
 
 So `kPowerOn` fades from blue to green once, and stays green. It would do the same without the call to `landing_color()`.
 
-On a whole strip in step, nobody sees the time before the start. It matters as soon as [pixels lag](#segments-and-pixel_delay), because the pixels an animation has not reached yet show the start color. That is how a [wipe](#wipe) works.
+When all pixels are in step, nobody sees the time before the start. It matters as soon as [pixels lag](#segments-and-pixel_delay), because the pixels an animation has not reached yet show the start color. That is how a [wipe](#wipe) works.
 
 An endless sequence has neither end, and the builder refuses both colors.
 
@@ -179,7 +181,7 @@ It checks the rules `build_const()` checks, and returns the first that is broken
 | `NoSteps` | There is at least one step. |
 | `TooManySteps` | There are no more steps than the builder has room for. |
 | `ZeroDurationFade` | A fade takes some time. Only a `hold` may take none. |
-| `ZeroRepeatCount` | `repeat(0)` is not a way to say endless. Leaving `repeat()` out is. |
+| `ZeroRepeatCount` | `repeat()` takes at least 1. For an endless sequence, leave it out. |
 | `StartColorOnEndless`, `LandingColorOnEndless` | An endless sequence has no start and no end. |
 | `ZeroLengthLoop` | An endless sequence takes some time. |
 | `TooLong` | A sequence lasts at most 2^29 ms, about 6.2 days, with all its repeats. An endless one may take that long for each loop. |
@@ -209,7 +211,7 @@ constexpr Color blend = Color::lerp(amber, deep, 32768);    // halfway from ambe
 
 For strips with a white LED in every pixel, such as the SK6812 RGBW, build with [`STRIPSEQ_WHITE_CHANNEL`](../README.md#configuration). A `Color` then has a fourth channel, set with `Color::rgbw(r, g, b, w)`, and every fade includes it. `Color::rgbw(0, 0, 0, 65535)` is the white LED alone.
 
-All other functions leave white at 0. `colors::rgbwhite` is white mixed from the other three, and works in every build. To move the common part of a color over to the white LED, do it on the colors you build, since the right amount [depends on the strip](DESIGN.md#color).
+`rgb()`, `rgb8()` and `hsv()` leave white at 0, and `lerp()` blends it like the other channels. `colors::rgbwhite` is white mixed from red, green and blue, and works in every build. To move the common part of a color over to the white LED, do it on the colors you build, since the right amount [depends on the strip](DESIGN.md#color).
 
 An RGB strip in an RGBW build leaves white at 0, and its driver code has to skip the fourth byte.
 
@@ -248,13 +250,13 @@ Calling `play()` while playing or `pause()` while paused changes nothing, so a r
 
 **A sequencer you never play is an input.** `seek()` then sets what shows directly, and the strip has nothing to redraw until you call it again. The [progress bar](#progress-bar) and the [solid color](#solid-color) work this way.
 
-`playing()`, `sequence()` and `playhead(now)` read the state back. In an endless sequence the playhead is the position within the loop, so after `seek(5000)` on a loop of 1000 ms it reads 0.
+`playing()`, `sequence()` and `playhead(now)` read the state back. In an endless sequence `playhead()` returns the position within the loop, so after `seek(5000)` on a loop of 1000 ms it reads 0.
 
 ## The clock
 
-Every call that takes the time takes milliseconds as an `int64_t`, which never wraps. Read the clock once per frame, and pass the same reading to every call. On Zephyr it is `k_uptime_get()`.
+Every call that takes the time takes milliseconds as an `int64_t`, which never wraps. Read the clock once per frame, and pass the same reading to every call. On Zephyr the clock is `k_uptime_get()`.
 
-A 32-bit millisecond counter wraps after 49.7 days, and every animation would jump with it. Passing one does not compile, so `seq.play(k_uptime_get_32())` is an error. If a 32-bit tick is all your platform has, extend it:
+A 32-bit millisecond counter wraps after 49.7 days, and every animation would jump with it. Passing one does not compile, so `seq.play(k_uptime_get_32())` is an error. **Do not cast it to make the error go away.** `static_cast<int64_t>(tick)` compiles, and the tick still wraps. If a 32-bit tick is all your platform has, extend it:
 
 ```cpp
 // Call it at least once every 49 days.
@@ -269,6 +271,8 @@ struct Clock64 {
 };
 ```
 
+This needs a tick that uses all 32 bits before it wraps. A 32-bit microsecond counter divided by 1000 does not, and the time would jump by weeks every 71.6 minutes. Extend the microseconds instead, calling `Clock64` at least once every 71 minutes, and divide what it returns by 1000.
+
 ## Segments and `pixel_delay`
 
 A segment shows one sequencer on a run of pixels, given as the first pixel and how many:
@@ -279,7 +283,7 @@ s.set_pixel_delay(16);       // each pixel is 16 ms behind the one before it
 strip.add(s);
 ```
 
-Pixel *i* of the segment shows what the sequence has *i* × `pixel_delay` before the playhead. Different numbers give very different effects:
+Pixel *i* of the segment looks *i* × `pixel_delay` behind the playhead. While the sequencer plays, it shows what pixel 0 showed that long ago. Different delays give very different effects:
 
 | `pixel_delay` | Sequencer | What you see |
 | --- | --- | --- |
@@ -287,16 +291,14 @@ Pixel *i* of the segment shows what the sequence has *i* × `pixel_delay` before
 | Tens of ms | playing | A wave along the segment: [comet](#comet), [wipe](#wipe) |
 | The loop divided by the number of pixels | playing | The whole loop at once, turning: [rainbow](#rainbow) |
 | The same | not playing | The same, standing still: [static gradient](#static-gradient) |
-| Negative | either | The mirror image: the wave starts at the last pixel |
+| Negative | either | The mirror image of the same delay without the minus: a wave starts at the last pixel, and takes as long |
 
 There are two ways to set it, and the last call counts:
 
 - **`set_pixel_delay(ms)` is a speed.** A comet at 16 ms per pixel moves equally fast on every strip, and takes longer on a longer one.
 - **`spread(total_ms)` is a fit.** It divides a time between the pixels, so `spread(3000)` shows a loop of 3000 ms exactly once, whatever the length of the segment. On a ring it joins up without a seam, because the share of each pixel is kept to a fraction of a millisecond.
 
-A segment under a negative delay is exactly the mirror image of the same one under the positive, in every frame, and takes as long to finish.
-
-A pixel can lag by up to 2.3 hours. Both calls stop there.
+A pixel can lag by up to 2.3 hours, and both calls clamp a delay that is longer.
 
 Several segments can show one sequencer, on one strip or on several, and then run in step.
 
@@ -308,7 +310,7 @@ Several segments can show one sequencer, on one strip or on several, and then ru
 - A segment that runs past the end of the strip is cut off there.
 - Pixels that no segment covers are black.
 
-**On the strip, a segment goes by the name of its sequencer.** `strip.remove(seq)` removes every segment that shows `seq`, and does nothing if there are none. `strip.remove_all()` empties the list, and leaves the brightness as it is.
+**The strip knows a segment by its sequencer.** `strip.remove(seq)` removes every segment that shows `seq`, and does nothing if there are none. `strip.remove_all()` empties the list, and leaves the brightness as it is.
 
 To move, resize or otherwise change a segment, remove it and add another:
 
@@ -317,7 +319,7 @@ strip.remove(seq);
 strip.add(Segment(0, kPixels / 2, seq));
 ```
 
-The animation carries on where it was, because the playhead is in the sequencer. The new segment has none of the old one's settings, and goes on top of the list, so remove and add any overlays after it.
+The animation carries on where it was, because the playhead is in the sequencer. The new segment has none of the old one's settings, such as its `pixel_delay`. It also goes on top of the list, so if there are overlays over it, remove them and add them again.
 
 ## Rendering and the hold
 
@@ -331,9 +333,9 @@ The animation carries on where it was, because the playhead is in the sequencer.
 
 The [README](../README.md#blink) has a complete loop, and [On Zephyr](#on-zephyr) one for a workqueue.
 
-**After any other call, render again.** Calls such as `play()`, `add()` and `set_brightness()` change what the strip shows without touching the buffer, and the last hold did not know about them. A loop that sleeps needs a way to be woken.
+**After any other call, render again.** Calls such as `play()`, `add()` and `set_brightness()` change what the strip should show, but not the buffer, and the last hold did not take them into account. A loop that sleeps needs a way to be woken.
 
-**Make every call from one context.** The library has no locks, so a call from an interrupt while `render()` runs can be seen half done. Let the interrupt wake the loop, and make the call there.
+**Make every call from one context.** The library has no locks, so `render()` could see a call from an interrupt half done. Let the interrupt wake the loop, and make the call there.
 
 A late `render()` shows the right colors for the time it is called, so a busy device drops frames and never falls behind. The hold can be shorter than you expect, but never too long: it ends with the step, even if the next step has the same color.
 
@@ -341,7 +343,7 @@ A late `render()` shows the right colors for the time it is called, so a busy de
 
 `strip.finished(seq, now())` is true when `seq` is playing a finite sequence and every pixel that shows it has landed. With a `pixel_delay` that is later than the end of the sequence, because the last pixel lags. It is false for a sequencer that is paused, endless or not on the strip.
 
-The strip never removes a finished segment by itself. A [wipe](#wipe) that is done should stay and keep the strip lit, and an [alert](#alert-over-a-background) should go. So check, in the frame loop, each one that should go.
+The strip never removes a finished segment by itself, because only you know whether it should go. A finished [wipe](#wipe) has to stay, since it is what keeps the strip lit, while an [alert](#alert-over-a-background) should make way for the background. Check each one that should go in the frame loop, and remove it there.
 
 ## Brightness and gamma
 
@@ -351,7 +353,7 @@ That is because the strip applies **gamma**, a curve that makes a fade look even
 
 The price is that dim colors go dark before the brightness reaches 0:
 
-| Channel | Black below a brightness of |
+| Channel, of 255 | Black below a brightness of |
 | --: | --: |
 | 255 | 22 |
 | 128 | 43 |
@@ -373,7 +375,7 @@ A segment can draw with a function of yours in place of the sequence. The functi
 using ColorFn = Sample (*)(int32_t playhead_ms, uint16_t index, uint16_t count);
 ```
 
-It gets the playhead of that pixel, with the `pixel_delay` taken off, the index of the pixel in the segment, and the number of pixels in the segment. It returns a `Sample`: the color, and how long it holds, in the same three forms as [`render()`](#rendering-and-the-hold). Here a random eighth of the pixels lights up, and changes every 128 ms:
+It gets the playhead of that pixel, with its lag already subtracted, the index of the pixel in the segment, and the number of pixels in the segment. It returns a `Sample`: the color, and how long it holds, in the same three forms as [`render()`](#rendering-and-the-hold). Here a random eighth of the pixels lights up, and changes every 128 ms:
 
 ```cpp
 static Sample sparkle(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
@@ -392,9 +394,11 @@ strip.add(s);
 
 **A function that needs only the time needs no sequence.** With nothing loaded the playhead counts the milliseconds since `play()`, and starts over after 6.2 days.
 
-**The hold is a promise.** The device sleeps on it, so a color that changes sooner than the function said is seen late. When in doubt, return 0. Return `hold_forever` only for a color that never changes again, and not because your sequencer is standing still: the strip knows that by itself, and if you play the sequencer later the strip would freeze. On a finite sequence, `hold_forever` from every pixel is also what makes the segment [finished](#finishing).
+**The hold is a promise.** The device sleeps on it, so a color that changes sooner than the function said is seen late. When in doubt, return 0.
 
-**The function keeps no state.** The same arguments give the same color, and settings of its own come from variables at file scope. It can ask a sequence for a color, as in `kTraffic.at(playhead_ms)`, at whatever playhead it likes, and that is how [twinkle](#twinkle) gives every pixel a moment of its own.
+Return `hold_forever` only for a color that never changes again. Do not return it because your sequencer is standing still: the strip handles that by itself, and if you played the sequencer later, the strip would freeze. On a finite sequence, `hold_forever` from every pixel is also what makes the segment [finished](#finishing).
+
+**The function keeps no state.** The same arguments give the same color. If it needs settings of its own, put them in variables at file scope. It can ask a sequence for a color, as in `kTraffic.at(playhead_ms)`, at whatever playhead it likes, and that is how [twinkle](#twinkle) gives every pixel a moment of its own.
 
 These help inside one. None of them divides, which matters on a Cortex-M0, where every division is a library call:
 
@@ -408,7 +412,7 @@ These help inside one. None of them divides, which matters on a Cortex-M0, where
 
 ## Recipes
 
-Each recipe is complete, given the [setup](#setup).
+Each recipe builds on the [setup](#setup). A sequence that it does not define, such as `kComet`, is in the recipe of that name.
 
 ### Solid color
 
@@ -583,7 +587,7 @@ static Sample meter(int32_t playhead_ms, uint16_t index, uint16_t count) {
     return {Color::lerp(colors::black, full, static_cast<uint16_t>(lit * 65535 / 10)), 0};
 }
 
-seq.load(kProgress);
+seq.load(no_sequence);
 
 Segment s(0, kPixels, seq);
 s.set_pixel_delay(10);
@@ -591,7 +595,7 @@ s.set_color_fn(meter);
 strip.add(s);
 ```
 
-`set_progress()` moves it as before. The function never asks `kProgress` for a color, but it has to be loaded: it is finite, so the playhead of a pixel the bar has not reached stays below 0 and does not wrap.
+`set_progress()` from the [progress bar](#progress-bar) moves it. As there, a pixel that the bar has not reached has a playhead below 0, and one that it has passed has a playhead of 10 or more. The function needs no more than that, so no sequence is loaded.
 
 ### Twinkle
 
@@ -716,7 +720,7 @@ const uint32_t hold = led.render(now());
 set_pwm(led_bytes[0], led_bytes[1], led_bytes[2]);   // red, green, blue, 0 to 255
 ```
 
-For a PWM with more than 8 bits, `led_seq.sequence().at(led_seq.playhead(now()))` gives the 16-bit color, without brightness and gamma.
+For a PWM with more than 8 bits, `led_seq.sequence().at(led_seq.playhead(now())).color` is the 16-bit color, without brightness and gamma.
 
 ## On Zephyr
 
@@ -756,15 +760,15 @@ static void next_animation(struct k_work*) {
 static K_WORK_DEFINE(next_work, next_animation);
 ```
 
-An interrupt only calls `k_work_submit(&next_work)`.
+From an interrupt, such as a button's, call only `k_work_submit(&next_work)`.
 
-`update()` returns what the driver returned. How it gets there depends on the build:
+`update()` returns what the driver returned. Which driver function it calls depends on the build:
 
 | Build | Driver call | What it needs |
 | --- | --- | --- |
 | RGB | `led_strip_update_rgb()` | `CONFIG_LED_STRIP_RGB_SCRATCH` off, which the header checks |
 | RGBW | `led_strip_update_channels()` | A driver that implements it, and a `color-mapping` in the devicetree that names red, green, blue and white once each |
 
-In Zephyr v4.5.0 the `ws2812-i2s` driver implements `led_strip_update_channels()` and `ws2812-spi` does not: the strip stays dark, and `update()` returns `-ENOSYS`. Zephyr's `main` has it in both.
+In Zephyr v4.5.0 the `ws2812-i2s` driver implements `led_strip_update_channels()`, and `ws2812-spi` does not. With that one an RGBW strip stays dark, and `update()` returns `-ENOSYS`. In Zephyr's `main`, both drivers implement it.
 
 [`samples/blink`](../samples/blink/README.md) is a complete application in one file, to start your own from. [`samples/strip_demo`](../samples/strip_demo/README.md) has the devicetree for four boards.

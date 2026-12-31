@@ -1,6 +1,6 @@
 # Design
 
-**StripSequencer** animates addressable LED strips. It works out the color of every pixel at a given moment, writes the colors into a buffer, and says when the next one changes. It is a C++20 library with no heap, no floating point and no knowledge of any operating system.
+**StripSequencer** turns the description of an animation and the time into the pixels of an addressable LED strip. It writes the colors into a buffer, and says when the next one changes. It is a C++20 library with no heap, no floating point and no knowledge of any operating system.
 
 This document explains why the library works the way it does, for anyone who wants to change it or judge whether it fits. A reason that concerns a single declaration is in the comment beside it, and how the library is used is in [FEATURES.md](FEATURES.md).
 
@@ -56,14 +56,14 @@ A **sequence** describes color against a timeline. You can point at any place on
 
 Ask at 300 ms, and the answer is 60% of the way from red to green. Ask again a week later, and it is the same. The sequence holds no state, so it can sit in flash.
 
-The place you point at is the **playhead**, in milliseconds from the start of the sequence. A **sequencer** supplies it. While it plays, the playhead is the time now less the time it started. While it does not, the playhead stands still.
+The place you point at is the **playhead**, in milliseconds from the start of the sequence. A **sequencer** supplies it. While the sequencer plays, the playhead is the time now minus the time it started. Otherwise the playhead stands still.
 
 This is what the loop could not do:
 
-- **Nothing drifts.** A late frame shows the color for the time it is drawn, so lateness costs that one frame and nothing after it. Two animations started at the same moment stay together, because neither is counting.
+- **Nothing drifts.** A late frame shows the color for the time it is drawn, so lateness costs that one frame and nothing after it. Two animations started at the same moment stay together, because each looks up the time and neither counts frames.
 - **A pause costs nothing.** Pausing keeps the playhead where it is, and playing again moves the start forward by the length of the pause.
 - **The playhead can be an input.** A sequencer that is never played has a playhead the application sets, and a progress bar is a playhead set from a percentage.
-- **Different pixels can look at different places on the same timeline.** Everything the library does with space comes from this one.
+- **Different pixels can look at different places on the same timeline.** Everything that moves along the strip comes from this one, as the next section shows.
 
 ### One number for space
 
@@ -83,7 +83,7 @@ Instead all thirty share one sequence and one playhead, and each looks a little 
 
 As the playhead advances, whatever the sequence does travels down the strip. The seven places are stored nowhere. Each is worked out from the one playhead when its pixel is drawn, and forgotten.
 
-**Pixel *i* looks at `playhead − i × pixel_delay`.** That is the whole of the spatial mechanism, and the effects are values of it. With a delay of 0 the strip is one big LED. With tens of milliseconds a wave runs along it. With a delay that spreads one whole loop over the strip, every color of a rainbow shows at once. [FEATURES.md](FEATURES.md#segments-and-pixel_delay) has the table. There is no list of named effects to implement, and none to run out of.
+**Pixel *i* looks at `playhead − i × pixel_delay`.** The common effects are all this one formula, each with a sequence and a delay of its own. With a delay of 0 the strip is one big LED. With tens of milliseconds a wave runs along it. With a delay that spreads one whole loop over the strip, every color of a rainbow shows at once. A negative delay gives the [mirror image](#segments). [FEATURES.md](FEATURES.md#segments-and-pixel_delay) has a table of delays and what they look like.
 
 A run of pixels with a sequencer and a `pixel_delay` is a **segment**.
 
@@ -91,7 +91,7 @@ A run of pixels with a sequencer and a `pixel_delay` is a **segment**.
 
 With a delay of 40 ms, pixel 29 looks 1160 ms behind the playhead. While the playhead is at 300 ms, that is −860 ms, before the sequence begins. So a sequence has to answer for every playhead, and what it answers depends on whether it ends.
 
-**An endless sequence is a ring.** It has no ends to fall off. On a loop of 500 ms, −860 ms is the same place as 140 ms. That is why a rainbow joins up where the strip does.
+**An endless sequence is a ring.** It has no ends to fall off. On a loop of 500 ms, −860 ms is the same place as 140 ms. That is why a rainbow on a ring of pixels has no seam.
 
 **A finite sequence is a line, and both ends have a color:**
 
@@ -101,9 +101,9 @@ With a delay of 40 ms, pixel 29 looks 1160 ms behind the playhead. While the pla
        "not yet"                                 "already done"
 ```
 
-A wipe follows from this without anyone writing one. Take one fade from black to green, played once, with a `pixel_delay`. The pixels ahead of the wave have not started and show the start color, black. Those behind it have finished and show the landing color, green. Only the pixels in between are changing.
+A wipe follows from this. Take one fade from black to green, played once, with a `pixel_delay`. The pixels ahead of the wave have not started and show the start color, black. Those behind it have finished and show the landing color, green. Only the pixels in between are changing.
 
-It also follows that an endless sequence has neither color, since no pixel is ever before it or past it. The builder refuses both.
+An endless sequence has neither color, since no pixel is ever before it or past it, and the builder refuses both.
 
 ### The hold
 
@@ -111,7 +111,7 @@ To find the color at a playhead, the library finds the step that contains it, an
 
 The smallest hold among all pixels of all segments says when the strip next changes, and that is what the device sleeps on. A blink reports the time to its next edge. A wipe whose fades leave a gap between them reports the time until the next pixel starts. A paused animation never changes, and says so.
 
-The hold is exact in one direction. **Nothing changes before it has passed, but what comes after it can look the same.** A steady red written as an endless step of 1000 ms wakes the device every second to draw the same red, because the end of the step is all the lookup sees. Comparing colors to find out would cost flash and time on every lookup, and [a solid color](FEATURES.md#solid-color) that is loaded and never played holds forever.
+**The hold can end too early, but never too late.** Nothing changes before it has passed, but the picture can still be the same afterwards. A steady red written as an endless step of 1000 ms wakes the device every second to draw the same red, because the end of the step is all the lookup sees. Comparing the colors of the steps would avoid that, but it would cost flash and time on every lookup. A steady color does not need it: one that is [loaded and never played](FEATURES.md#solid-color) holds forever.
 
 ### A function in place of the sequence
 
@@ -119,7 +119,7 @@ Drawing a pixel comes down to one question: what color is at this playhead, and 
 
 The function answers in the same form as a sequence, a color and a hold. So everything around the question keeps working: the stagger, the overlap between segments, brightness, gamma and the sleep.
 
-One question is enough to change where a pixel looks as well. A function that is given one playhead can ask a sequence about another. Twinkle needs every pixel to flash at a moment of its own, which sounds like state for every pixel. It is a sequence that flashes once in its loop, asked about each pixel's playhead less a hash of its index. The price is that such a function names its sequence, where a segment without one shows whatever its sequencer has loaded.
+A function can also change where a pixel looks, because it can ask a sequence about another playhead than the one it was given. Twinkle needs every pixel to flash at a moment of its own, which sounds like state for every pixel. Instead it is a sequence that flashes once in its loop, asked about each pixel's playhead minus a hash of its index. The price is that such a function names its sequence, while a segment without a function shows whatever its sequencer has loaded.
 
 ### One frame
 
@@ -145,10 +145,10 @@ A **strip** holds a list of segments. `render(now)` draws one frame:
 - **Fading in from the color that is showing.** It takes [one fade built at run time](FEATURES.md#fading-to-a-new-color).
 - **Limiting power.** The application can add up the buffer after `render()` and lower the brightness, and only it knows the supply.
 - **Palettes looked up at run time.** A step holds its color. To change the colors of a sequence, build it again.
-- **An endless sequence that waits in a start color until it reaches each pixel.** A playhead before 0 wraps, and the static gradient, twinkle and `seek()` all depend on that.
+- **An endless sequence that waits in a start color until it reaches each pixel.** In an endless sequence a playhead before 0 wraps, and the static gradient, twinkle and `seek()` all depend on that.
 - **Linear output.** [Gamma](#color) is part of what a color means here. A chip or a driver that applies a curve of its own would bend every level twice.
 - **More than 8 bits per channel in the buffer.** The 16 bits inside the library are for blending, and 8 is what the common chips take.
-- **A hook that hands over the buffer.** Whatever is drawn in one would lose the stagger, brightness, gamma and the hold, which a `ColorFn` keeps. The buffer is the application's own, so it can still draw in it after `render()`.
+- **A hook for drawing into the buffer.** What it drew would miss the stagger, brightness, gamma and the hold, and a `ColorFn` gets all four. The buffer is the application's own, so it can still draw in it after `render()`.
 
 ## Part 2: The decisions
 
@@ -156,33 +156,33 @@ A **strip** holds a list of segments. `render(now)` draws one frame:
 
 When two good properties pull against each other, the higher one wins. Each has a price.
 
-1. **Every pixel shows what the description says for this instant**, in the first frame and in a late one, before the start and after the end, in either direction. The price is a 64-bit clock, which an application with a 32-bit tick has to extend.
+1. **Every pixel shows what the description says for this instant**, in the first frame and in a late one, before the start and after the end, and whichever way the animation runs. The price is a 64-bit clock, which an application with a 32-bit tick has to extend.
 2. **There is one mechanism, and no list of effects.** The price is that the library remembers nothing about a pixel. An effect that builds on its own last frame keeps that memory in the application, and segments cover each other where they could have blended.
-3. **A malformed animation does not compile, and nothing in the frame loop can fail.** The price is C++20, and a builder that ends in two ways.
+3. **A malformed animation does not compile, and nothing in the frame loop can fail.** The price is C++20, and two ways to finish a builder: `build_const()` and `build()`.
 4. **The cost of a frame is bounded, low on a Cortex-M0, and measured.** The price is arithmetic written by hand, in place of a 64-bit remainder and a division by 65535.
-5. **Flash and RAM are spent on the properties above.** Channels of 16 bits, for one, make a step 12 bytes.
+5. **Flash and RAM are spent on the properties above.** Channels of 16 bits, for example, make a step 12 bytes. [`reports/`](../reports/) has the sizes for each release, and the cycles a frame takes.
 
 ### Time
 
-**A clock reading is an `int64_t` of milliseconds, passed in as `now_ms`.** A 32-bit count of milliseconds wraps after 49.7 days, and an animation left running gets there. A 64-bit one never does, so the library has no wrap to survive. The price is that a platform with a 32-bit tick has to [extend it](FEATURES.md#the-clock).
+**A clock reading is an `int64_t` of milliseconds, passed in as `now_ms`.** A 32-bit count of milliseconds wraps after 49.7 days, and an animation left running gets there. A 64-bit one never does, so the library has no wrap to handle. The price is that a platform with a 32-bit tick has to [extend it](FEATURES.md#the-clock).
 
-**A 32-bit reading does not compile.** Widened to 64 bits it loses nothing, so no compiler warns, but it keeps its wrap: after seven weeks every animation jumps. The mistake is found at the desk instead.
+**A 32-bit reading does not compile.** C++ would widen it to 64 bits without a warning, but the value would still wrap, and every animation would jump after seven weeks. This way the mistake shows in the first build.
 
-**A playhead is an `int32_t`, and has a sign because it needs one.** A pixel that looks before the start of the timeline is the mechanism and not an edge case. In 32 bits the pixel loop is cheap on every core. The price is a limit: a sequence, or one loop of an endless one, lasts at most 2^29 ms, about 6.2 days, and a pixel lags by at most 2.3 hours, so that every sum of the two fits.
+**A playhead is an `int32_t`, with a sign because pixels look [before the start](#off-the-ends-of-the-timeline) of the timeline.** In 32 bits the pixel loop is cheap on every core. The price is a limit: a sequence, or one loop of an endless one, lasts at most 2^29 ms, about 6.2 days, and a pixel lags by at most 2.3 hours, so that every sum of the two fits.
 
 ### Sequences
 
-**A sequence is stored at its own size, and played through a type that does not say it.** `SequenceBuf<N>` holds up to `N` steps. `Sequence` refers to a `SequenceBuf` of any size, and is what everything else takes. So a blink takes no more flash than its two steps need, the lookup is compiled once, and any sequencer plays any sequence. The price is a second type name, and an `N` at each builder.
+**A sequence is stored at its own size, and played through a type that leaves the size out.** `SequenceBuf<N>` holds up to `N` steps. `Sequence` refers to a `SequenceBuf` of any size, and is what everything else takes. So a blink takes no more flash than its two steps need, the lookup is compiled once, and any sequencer plays any sequence. The price is a second type name, and an `N` at each builder.
 
-**The rules are checked when a sequence is built, and never again.** The builder is the only thing that can put steps in a sequence, so every lookup can rely on them. `build_const()` checks a sequence that is known at compile time, and a broken rule is a compile error that names it. `build()` checks one made from user input, and returns an `Error`. The price is a builder that ends in two ways.
+**The rules are checked when a sequence is built, and never again.** The builder is the only thing that can put steps in a sequence, so every lookup can rely on them. `build_const()` checks a sequence that is known at compile time, and a broken rule is a compile error that names it. `build()` checks one made from user input, and returns an `Error`. The price is two ways to finish a builder.
 
 **A sequencer refers to its sequence and never copies it.** Most sequences are known at compile time and sit in flash already. A copy would put them in RAM as well, in a slot as large as the longest one. The price is a lifetime: the sequence has to outlive its use. The usual way to get that wrong is to pass a temporary, and that does not compile.
 
 ### The sequencer
 
-**It has one bit of state: the playhead follows the clock, or it stands still.** Paused and never played are the same condition. Idle is a sequence with no steps, and finished is a question about the [segment](#segments). With no other states there is no call that is wrong to make, so none of them can fail.
+**It has one bit of state: the playhead follows the clock, or it stands still.** Paused and never played are the same condition. A sequencer with nothing to show has a sequence with no steps, and whether an animation has finished is a question about the [segment](#segments). With no other states there is no call that is wrong to make, so none of them can fail.
 
-**It holds one time, not two.** While playing, that is the clock reading at which the playhead was 0. Otherwise it is the position itself. Neither can be out of date, because there is only one.
+**It holds one time, not two.** While playing, that is the clock reading at which the playhead was 0. Otherwise it is where the playhead stands. With two there would always be one that is out of date.
 
 ### Segments
 
@@ -194,9 +194,9 @@ When two good properties pull against each other, the higher one wins. Each has 
 
 **The strip never removes a finished segment by itself.** An alert that has flashed three times should go, and a wipe should stay and keep the strip lit. Nothing about the two segments tells them apart, so the application decides. The price is a check in the frame loop for each overlay.
 
-**A negative `pixel_delay` is the mirror image of the positive one.** The last pixel leads, and pixel 0 is the furthest behind. Never put the other pixels ahead of pixel 0 instead, which is what the formula gives for a negative number: a wipe would then start with most of its pixels past the end.
+**A negative `pixel_delay` is the mirror image of the positive one.** The last pixel leads, and pixel 0 is the furthest behind. Never use a negative number in `playhead − i × pixel_delay` as it is: every pixel after the first would look ahead of the playhead, and a wipe would start with most of its pixels past the end.
 
-**A delay is given in milliseconds, or as a total to spread, and kept to 1/256 ms.** Milliseconds per pixel are a speed, and look the same on a strip of any length. A total is a fit, and puts one loop across the segment whatever its length. The fraction matters for the second. A loop of 1000 ms over a ring of 30 pixels is 33.33 ms each, and in whole milliseconds the last pixel would be 43 ms from the first where every other pair is 33 ms apart, which shows as a seam. The price is that a delay with a fraction can only be given as a total.
+**A delay is given in milliseconds, or as a total to spread, and kept to 1/256 ms.** Milliseconds per pixel are a speed, and look the same on a strip of any length. A total is a fit, and puts one loop across the segment whatever its length. The fraction matters for the total. A loop of 1000 ms over a ring of 30 pixels gives each pixel 33.33 ms. In whole milliseconds the last pixel would be 43 ms from the first, where all other neighbors are 33 ms apart, and that shows as a seam. The price is that a delay with a fraction can only be given as a total.
 
 **A delay that is too long is clamped, not refused.** Nobody checks the result of a setter, and a refusal would leave the segment with no stagger at all.
 
@@ -204,7 +204,7 @@ When two good properties pull against each other, the higher one wins. Each has 
 
 **Brightness belongs to the strip, never to a segment or a sequencer.** It is applied together with gamma, so there is one number to look at when a pixel is dimmer than expected. The price is that two regions of one strip cannot be dimmed independently at run time. An animation that should always be dim is written in dimmer colors.
 
-**Never add a flag that says nothing has changed.** It looks free, since the hold is known. But starting a sequencer or adding a segment changes the picture before the hold has passed, so the flag would need a change counter on everything that can be changed. The application made each of those calls, so it knows already.
+**Never add a flag that says nothing has changed.** It looks free, since the hold already says when the next change comes. But starting a sequencer or adding a segment changes the picture before the hold has passed, so the flag would need a change counter on everything that can be changed. The application made each of those calls, so it knows already.
 
 **Nothing in the frame loop can fail.** A segment that runs past the end of the strip is clipped, and removing one that is not there does nothing. Only `add()` can refuse, when the list is full.
 
@@ -224,17 +224,17 @@ When two good properties pull against each other, the higher one wins. Each has 
 
 **The bytes are in the order red, green, blue, and white, whatever the chip wants.** Chips disagree: a WS2812 takes green first. But the order is the last step on the way out and has nothing to do with color, so it belongs with the wiring, in the application or the platform. The price is one more pass over the buffer on some platforms. It can be done in place, because the bytes only move within their pixel.
 
-**The Zephyr module does that step, and stops there.** Every Zephyr application would otherwise work out the same order from the same devicetree property. When to render, on which workqueue and how often stay the application's choice, and nothing in `include/` or `src/` knows the adapter exists.
+**The Zephyr module does that step, and stops there.** Every Zephyr application would otherwise work out the same order from the same devicetree property. When to render, on which workqueue and how often stay the application's choice, and nothing in the library itself depends on Zephyr.
 
 ### The C++ around it
 
-**C++20, for two keywords.** `consteval` turns a malformed sequence into a compile error, and `constinit` lets a strip sit at file scope with no constructor running before `main()`.
+**C++20, mainly for two keywords.** `consteval` turns a malformed sequence into a compile error, and `constinit` lets a strip sit at file scope with no constructor running before `main()`.
 
 **The library asks for the language standard and sets no compiler flag.** In a Zephyr build the compiler, the standard library, the optimization level and the warnings are Zephyr's to choose.
 
-**It includes only `<cstdint>` and `<cstddef>`.** Zephyr's default C++ library has little more than those two. A third header would be a library that does not build there.
+**It includes only `<cstdint>` and `<cstddef>`.** Zephyr's default C++ library has little more than those two, so with a third the library might not build there.
 
-**The two settings are macros.** The white channel changes the layout of `Color`, and as a template parameter it would be on every type in the library. The number of segments a strip holds could be a parameter of `Strip` alone, but a slot takes 16 bytes and a device has one or two strips, so it is not worth a number at each. The price is that all strips in an application are the same size.
+**The two settings are macros.** The white channel changes the layout of `Color`, and as a template parameter it would be on every type in the library. The number of segments a strip holds could be a parameter of `Strip` alone, but a slot takes only 16 bytes and a device has one or two strips, so the memory saved is not worth another parameter. The price is that all strips in an application are the same size.
 
 **An application built with other settings than the library does not link.** The two would disagree about the size of a `Color`, and the application would show black or write past its buffer. The settings are part of the namespace, so the linker finds no match and names the ones it was asked for.
 
@@ -242,4 +242,4 @@ When two good properties pull against each other, the higher one wins. Each has 
 
 **It divides neither in 64 bits nor by 65535.** The first is a library call on every Cortex-M, and on a Cortex-M0 the second is one too, for every channel of every fading pixel. A loop position is found by long division in 32 bits, which takes the same time however long the device has been running, and a blend divides with an addition and a shift. The price is that this arithmetic is written by hand, in [`arithmetic.h`](../include/stripseq/arithmetic.h), and has to be tested on its own.
 
-**Nothing runs before `main()`.** Every table and every sequence known at compile time is a constant in flash. A static that has to be initialized at run time costs a guard and a lock if it is in a function, and an order to get wrong if it is not.
+**Nothing runs before `main()`.** Every table and every sequence known at compile time is a constant in flash. A static initialized at run time costs a guard and a lock if it is inside a function. At file scope, it can be used before it has been initialized.
