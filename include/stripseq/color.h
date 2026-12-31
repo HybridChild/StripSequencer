@@ -57,18 +57,15 @@ struct Color {
     uint16_t w;
 #endif
 
-    /* Named constructors only, never aggregate initialisation: `Color{255,0,0}`
-     * compiles in an RGB build and is wrong-but-legal in an RGBW one. Inside
-     * these factories the aggregate form is the implementation, and the fourth
-     * channel is explicit in the one factory that carries it. */
+    /* Color{} is black. Every other color comes from a function that says what
+     * its numbers are. */
+    constexpr Color() = default;
+
     static constexpr Color rgb(uint16_t r, uint16_t g, uint16_t b) {
 #if STRIPSEQ_WHITE_CHANNEL
-        /* The fourth channel is written rather than left to the aggregate's
-         * value-initialisation, so that "rgb() does not light the white die"
-         * is visible here and not inferred. */
-        return Color{r, g, b, 0};
+        return Color(r, g, b, 0);
 #else
-        return Color{r, g, b};
+        return Color(r, g, b);
 #endif
     }
 
@@ -121,7 +118,7 @@ struct Color {
 
 #if STRIPSEQ_WHITE_CHANNEL
     static constexpr Color rgbw(uint16_t r, uint16_t g, uint16_t b, uint16_t w) {
-        return Color{r, g, b, w};
+        return Color(r, g, b, w);
     }
 #endif
 
@@ -142,13 +139,23 @@ struct Color {
      * this member hides it. */
     static constexpr Color lerp(Color a, Color b, uint16_t t) {
 #if STRIPSEQ_WHITE_CHANNEL
-        return Color{stripseq::lerp(a.r, b.r, t), stripseq::lerp(a.g, b.g, t),
-                     stripseq::lerp(a.b, b.b, t), stripseq::lerp(a.w, b.w, t)};
+        return Color(stripseq::lerp(a.r, b.r, t), stripseq::lerp(a.g, b.g, t),
+                     stripseq::lerp(a.b, b.b, t), stripseq::lerp(a.w, b.w, t));
 #else
-        return Color{stripseq::lerp(a.r, b.r, t), stripseq::lerp(a.g, b.g, t),
-                     stripseq::lerp(a.b, b.b, t)};
+        return Color(stripseq::lerp(a.r, b.r, t), stripseq::lerp(a.g, b.g, t),
+                     stripseq::lerp(a.b, b.b, t));
 #endif
     }
+
+private:
+    /* Private, or a color could be written in braces: Color{255, 0, 0} reads as
+     * full red and is so dim, at sixteen bits a channel, that it shows black. */
+#if STRIPSEQ_WHITE_CHANNEL
+    constexpr Color(uint16_t red, uint16_t green, uint16_t blue, uint16_t white)
+        : r(red), g(green), b(blue), w(white) {}
+#else
+    constexpr Color(uint16_t red, uint16_t green, uint16_t blue) : r(red), g(green), b(blue) {}
+#endif
 };
 
 /* Asserted here rather than in a test, because every size argument downstream

@@ -122,6 +122,12 @@ function(stripseq_check_misuse)
     foreach(_deleted RANGE 1 5)
         stripseq_probe(misuse.cpp "deleted" STRIPSEQ_PROBE=${_deleted})
     endforeach()
+    # In both builds, since the constructor each keeps private is its own. More
+    # than the one word, because the output holds paths, and /private is one.
+    foreach(_white 0 1)
+        stripseq_probe(misuse.cpp "private (constructor|within this context)"
+            STRIPSEQ_PROBE=6 STRIPSEQ_WHITE_CHANNEL=${_white})
+    endforeach()
 
     message(STATUS "the types refuse every misuse they were shown")
 endfunction()

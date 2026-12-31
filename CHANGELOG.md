@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Step` is no longer part of the API. `fade_to()` and `hold()` are how steps are made.
 - **`Transition::Step` is gone**, so a transition is always a curve. Write `hold(c, ms)` for `fade_to(c, ms, Transition::Step)`.
 - `Strip` and `Sequencer` cannot be copied. A function that took one by value compiled, and what it did to the copy was lost: take a reference.
+- `Color{255, 0, 0}` does not compile. It read as full red and showed black, since a channel has sixteen bits: write `Color::rgb8(255, 0, 0)`. `Color{}` is still black.
 
 ### Added
 
