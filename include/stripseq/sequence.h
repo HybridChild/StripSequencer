@@ -65,22 +65,6 @@ constexpr uint16_t ease(Transition kind, uint16_t t) {
     return t;
 }
 
-struct Step {
-    Color      color;        /* the color arrived at by the end of this step */
-    Transition transition;   /* how it is approached from the previous color */
-    uint32_t   duration_ms;
-};
-
-/* Field order above is load-bearing in one respect: the one-byte `transition`
- * sits beside the six-byte `color`, so the two share one eight-byte span and
- * `duration_ms`, before them or after, needs no padding. Never put the
- * duration between them: each is then padded out to its own four-byte
- * boundary, 16 bytes rather than 12 in an RGB build, four more for every step
- * of every sequence. An RGBW build is 16 in every order, since the eight-byte
- * color already ends aligned; only RGB is sensitive, and RGB is the default. */
-static_assert(sizeof(Step) == (STRIPSEQ_WHITE_CHANNEL ? 16 : 12),
-              "Step has picked up padding -- check field order.");
-
 /* What every lookup returns, a sequence's and a ColorFn's alike.
  *
  * hold_ms is how long this color stays put, measured forward from the playhead
@@ -115,6 +99,24 @@ enum class Error : uint8_t {
 };
 
 namespace detail {
+
+/* One entry in a sequence. The builder is all that makes one: fade_to() and
+ * hold() are how a caller says what is in it. */
+struct Step {
+    Color      color;        /* the color arrived at by the end of this step */
+    Transition transition;   /* how it is approached from the previous color */
+    uint32_t   duration_ms;
+};
+
+/* Field order above is load-bearing in one respect: the one-byte `transition`
+ * sits beside the six-byte `color`, so the two share one eight-byte span and
+ * `duration_ms`, before them or after, needs no padding. Never put the
+ * duration between them: each is then padded out to its own four-byte
+ * boundary, 16 bytes rather than 12 in an RGB build, four more for every step
+ * of every sequence. An RGBW build is 16 in every order, since the eight-byte
+ * color already ends aligned; only RGB is sensitive, and RGB is the default. */
+static_assert(sizeof(Step) == (STRIPSEQ_WHITE_CHANNEL ? 16 : 12),
+              "Step has picked up padding -- check field order.");
 
 /* Everything about a sequence but its steps, and so the part whose type does
  * not depend on how many there are. */
@@ -158,7 +160,7 @@ private:
     friend class Sequence;
 
     detail::SequenceInfo info_ = {};
-    Step                 steps_[N] = {};
+    detail::Step         steps_[N] = {};
 };
 
 /* A sequence of any capacity, by reference: two pointers, cheap to copy. A
@@ -195,7 +197,7 @@ private:
     constexpr uint32_t loop_duration_ms() const { return info_->loop_ms; }
 
     const detail::SequenceInfo* info_ = &detail::empty_sequence;   /* never null */
-    const Step*                 steps_ = nullptr;   /* read only when info_ counts a step */
+    const detail::Step*         steps_ = nullptr;   /* read only when info_ counts a step */
 };
 
 template <uint8_t N>
@@ -252,7 +254,7 @@ public:
         else if (seq_.info_.count == N)
             error_ = Error::TooManySteps;
         else
-            seq_.steps_[seq_.info_.count++] = Step{c, t, ms};
+            seq_.steps_[seq_.info_.count++] = detail::Step{c, t, ms};
         return *this;
     }
     constexpr SequenceBuilder& hold(Color c, uint32_t ms) {   /* sugar for Transition::Step */

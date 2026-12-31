@@ -66,7 +66,7 @@ TEST_CASE("an empty sequence is black, forever, at every playhead") {
  * twenty-four with the white channel, and its steps. The same on a 32-bit
  * target, since nothing in it is a pointer. */
 static_assert(sizeof(SequenceBuf<2>) == (STRIPSEQ_WHITE_CHANNEL ? 56 : 44));
-static_assert(sizeof(SequenceBuf<3>) - sizeof(SequenceBuf<2>) == sizeof(Step));
+static_assert(sizeof(SequenceBuf<3>) - sizeof(SequenceBuf<2>) == sizeof(detail::Step));
 
 /* A Sequence only refers to its storage, so one made from a temporary would
  * dangle at the end of the statement that made it. */
