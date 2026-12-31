@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The samples build against Zephyr v4.5.0.
+- A `Sequencer` takes 16 bytes on a 32-bit target rather than 24.
 
 ## [0.1.0] - 2026-10-18
 

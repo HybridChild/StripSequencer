@@ -100,24 +100,24 @@ A sequencer has four control calls, `load`, `play`, `pause` and `seek`, and one 
 
 ### Play, pause and seek
 
-Underneath the playhead is a *position*, the number of milliseconds into the sequence, which is answered one of two ways. While playing, the position follows the clock: the sequencer keeps `origin_ms_`, the clock reading at which the position was 0, and answers `now - origin_ms_`. Otherwise it keeps the position itself in `frozen_` and answers that, whatever `now` is. The calls switch between the two without letting the value jump:
+Underneath the playhead is a *position*, the number of milliseconds into the sequence, which is answered one of two ways. While playing, the position follows the clock: the sequencer keeps the *origin*, the clock reading at which the position was 0, and answers `now - origin`. Otherwise it keeps the position itself and answers that, whatever `now` is. The calls switch between the two without letting the value jump:
 
 | Call | Stores | Effect |
 | --- | --- | --- |
-| `load(s)` | `frozen_ = 0`, `playing_ = false` | The position sits at the start of the new sequence. |
-| `play(now)` | `origin_ms_ = now - frozen_`, `playing_ = true` | Picks the origin that puts the position at `frozen_` at this instant, so it carries on from where it stood. Nothing, if already playing. |
-| `pause(now)` | `frozen_ = position(now)`, `playing_ = false` | Records where the position is at this instant, exactly, and keeps it there. Nothing, if not playing. |
-| `seek(p)` | `frozen_ = p`, `playing_ = false` | Sets the value directly. Nothing is following the clock, so no `now` is needed. |
+| `load(s)` | position 0, not playing | The position sits at the start of the new sequence. |
+| `play(now)` | origin `now - position`, playing | Picks the origin that leaves the position where it is at this instant, so it carries on from where it stood. Nothing, if already playing. |
+| `pause(now)` | position `now - origin`, not playing | Records where the position is at this instant, exactly, and keeps it there. Nothing, if not playing. |
+| `seek(p)` | position `p`, not playing | Sets the value directly. Nothing is following the clock, so no `now` is needed. |
 
-`play` and `pause` take `now` because each converts between a value and an origin on the clock; `seek` only ever sets a value. Each conversion reads the field the *other* state keeps current, which is why calling one in the state it would produce does nothing: `play` while playing would rebuild the origin from a `frozen_` left over from the last pause, and the playhead would jump back to it. Worked through, with clock time on the left:
+`play` and `pause` take `now` because each converts between a value and an origin on the clock; `seek` only ever sets a value. Calling one in the state it would produce changes nothing, so code that repeats a call to be sure never makes the playhead jump. Worked through, with clock time on the left:
 
 ```text
-t=1000  load(s)       frozen = 0                    playhead(1000) = 0
-t=1000  play(1000)    origin = 1000 - 0    = 1000   playhead(1300) = 300
-t=1500  pause(1500)   frozen = 1500 - 1000 = 500    playhead(9999) = 500    stays put
-t=4000  play(4000)    origin = 4000 - 500  = 3500   playhead(4200) = 700    carries on from 500
-t=5000  seek(2000)    frozen = 2000                 playhead(5000) = 2000   not playing
-t=6000  play(6000)    origin = 6000 - 2000 = 4000   playhead(6100) = 2100
+t=1000  load(s)       position = 0                  playhead(1000) = 0
+t=1000  play(1000)    origin   = 1000 - 0    = 1000 playhead(1300) = 300
+t=1500  pause(1500)   position = 1500 - 1000 = 500  playhead(9999) = 500    stays put
+t=4000  play(4000)    origin   = 4000 - 500  = 3500 playhead(4200) = 700    carries on from 500
+t=5000  seek(2000)    position = 2000               playhead(5000) = 2000   not playing
+t=6000  play(6000)    origin   = 6000 - 2000 = 4000 playhead(6100) = 2100
 ```
 
 The 2.5 s pause cost nothing: `play(4000)` put the origin 500 ms in the past, so the position resumed at exactly the value `pause` recorded. `pause` stores the position rather than the narrowed playhead, so the round trip is exact by construction, and neither call needs to know about range.

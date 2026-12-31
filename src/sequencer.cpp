@@ -52,26 +52,26 @@ uint32_t remainder(uint64_t n, uint32_t d) {
 
 void Sequencer::load(const Sequence& s) {
     sequence_ = &s;
-    frozen_ = 0;
+    anchor_ms_ = 0;
     playing_ = false;
 }
 
 void Sequencer::play(int64_t now_ms) {
     if (playing_)
-        return;   /* frozen_ is stale while playing: rebuilding from it would jump */
-    origin_ms_ = now_ms - frozen_;
+        return;   /* anchor_ms_ is an instant already, not a position to start from */
+    anchor_ms_ = now_ms - anchor_ms_;
     playing_ = true;
 }
 
 void Sequencer::pause(int64_t now_ms) {
-    /* No guard needed: while paused, position() answers frozen_ itself and
-     * never reads the stale origin_ms_, so pausing again changes nothing. */
-    frozen_ = position(now_ms);
+    /* No guard needed: while paused, position() answers anchor_ms_ itself, so
+     * pausing again changes nothing. */
+    anchor_ms_ = position(now_ms);
     playing_ = false;
 }
 
 void Sequencer::seek(int32_t playhead_ms) {
-    frozen_ = playhead_ms;
+    anchor_ms_ = playhead_ms;
     playing_ = false;
 }
 
@@ -80,7 +80,7 @@ bool Sequencer::playing() const { return playing_; }
 const Sequence& Sequencer::sequence() const { return *sequence_; }
 
 int64_t Sequencer::position(int64_t now_ms) const {
-    return playing_ ? now_ms - origin_ms_ : frozen_;
+    return playing_ ? now_ms - anchor_ms_ : anchor_ms_;
 }
 
 int32_t Sequencer::playhead(int64_t now_ms) const {
