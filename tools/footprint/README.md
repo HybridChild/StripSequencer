@@ -5,7 +5,10 @@ What the library costs on a bare-metal Cortex-M: the size of each of its objects
 ```sh
 tools/footprint/footprint.sh              # the tables, built under ./build-footprint
 tools/footprint/footprint.sh --symbols    # and every symbol behind them, largest first
+tools/footprint/footprint.sh > reports/footprint-<version>.md    # a report to keep
 ```
+
+The figures depend on the compiler as much as on the library, so the output names the toolchain. [`reports/`](../../reports/) holds one report per release, to compare a change against.
 
 It needs what [`scripts/cross-check.sh`](../../scripts/cross-check.sh) needs: `arm-none-eabi-gcc`, Ninja and CMake 3.24. Nothing is run and no board is involved. The time a frame takes is measured on hardware instead, by [`samples/frame_cost/`](../../samples/frame_cost/README.md).
 

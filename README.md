@@ -137,18 +137,18 @@ A sequence grows by one step's size, 12 bytes or 16 in RGBW, for each step of `S
 
 ### Flash
 
-The library's code and constants, linked into an application that calls every part of the API, at `-Os` with `--gc-sections`, by GCC 15:
+The library's code and constants, linked into an application that calls every part of the API, at `-Os` with `--gc-sections`, by GCC 16.2:
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB, gamma (the default) | 1938 B | 1840 B |
-| RGB, no gamma | 1668 B | 1570 B |
-| RGBW, gamma | 1990 B | 1906 B |
-| RGBW, no gamma | 1720 B | 1636 B |
+| RGB, gamma (the default) | 1946 B | 1850 B |
+| RGB, no gamma | 1676 B | 1580 B |
+| RGBW, gamma | 1990 B | 1914 B |
+| RGBW, no gamma | 1720 B | 1644 B |
 
 Gamma is the 256-byte table, and the white channel costs almost nothing in code. The constants include one empty `Sequence`, which every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 
-On top of that come the compiler's run-time helpers: 372 B on a Cortex-M0, for the 32-bit division it has no instruction for and the builder's 64-bit duration check, and none at all on a Cortex-M4. The compiler also emits `memcpy` and `memset` for copying and clearing structures, 34 B on a Cortex-M0 and 44 B on a Cortex-M4 from newlib-nano. Nothing in the library divides in 64 bits. Building a sequence at run time adds about 300 B where `SequenceBuilder` is used; `build_const()` adds nothing. [`tools/footprint/`](tools/footprint/README.md) produces these figures, symbol by symbol.
+On top of that come the compiler's run-time helpers: 294 B on a Cortex-M0, for the 32-bit division it has no instruction for and the builder's 64-bit duration check, and none at all on a Cortex-M4. The compiler also emits `memcpy` and `memset` for copying and clearing structures, 34 B on a Cortex-M0 and 44 B on a Cortex-M4 from newlib-nano. Nothing in the library divides in 64 bits. Building a sequence at run time adds about 200 B where `SequenceBuilder` is used; `build_const()` adds nothing. [`tools/footprint/`](tools/footprint/README.md) produces these figures, symbol by symbol, and [`reports/`](reports/) keeps them for each release.
 
 ### Time per frame
 
@@ -173,6 +173,7 @@ That is 130 to 290 cycles a pixel for each segment covering it. At 60 frames a s
 - **[`samples/strip_demo/`](samples/strip_demo/README.md)** — the library on real hardware under Zephyr, and a staged check of that hardware for when it disagrees with the host.
 - **[`samples/showcase/`](samples/showcase/README.md)** — a dozen animations on the same hardware, one per button press, each showing one thing the library does.
 - **[`samples/flame/`](samples/flame/README.md)** — a whole fire on the same hardware, drawn from each pixel's height and the time alone, with no heat array.
+- **[CHANGELOG.md](CHANGELOG.md)** — what changed in each release, and what a new one asks of your code.
 - **[`include/stripseq/`](include/stripseq/)** — the API, with the reason for each declaration beside it.
 - **[`notes/`](notes/README.md)** — guides to the C++, CMake and Zephyr concepts the project leans on, using it as the running example.
 
