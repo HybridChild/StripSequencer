@@ -2,9 +2,9 @@
 # run.
 #
 # Build only, though the sample prints its figures to the console: they are
-# measurements to read and copy into the README, not a pass or a fail.
+# measurements to read, not a pass or a fail.
 #
-# The bench board alone, which the README's figures come from. One channel
+# The bench's main board alone, as the README describes. One channel
 # configuration: frame_cost has no adapter, so the setting takes no path of its
 # own here that strip_demo does not cover.
 sample:

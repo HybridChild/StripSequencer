@@ -4,12 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Color: sixteen bits per channel, with white present only when the build asks
- * for it.
- *
- * Sixteen bits are for *blending*, not for output. The wire format is eight
- * bits per channel, so the extra precision exists to keep long fades and
- * multi-step lookups accurate; it is spent at the conversion in color.cpp.
+/* Color: sixteen bits for each channel, with white present only when the build
+ * asks for it. Why sixteen, when the buffer has eight, is docs/DESIGN.md,
+ * "Color".
  *
  * Everything here is constexpr and header-only, so a palette costs flash and no
  * startup code.
@@ -106,10 +103,8 @@ struct Color {
 
     /* The blend every transition already performs, exposed because a custom
      * ColorFn is the one place outside the library that needs it. Covers all
-     * channels, w included. t: 0 = a, 65535 = b. Works in the same 16-bit
-     * space the sequence does, the one colors are written in; gamma maps it to
-     * emitted light later, at the 8-bit conversion. So a blend's midpoint is
-     * halfway to the eye rather than halfway in light.
+     * channels, w included. t: 0 = a, 65535 = b. It blends before gamma, as a
+     * fade does, so the midpoint is halfway to the eye and not in light.
      *
      * Each channel is (a * (65535 - t) + b * t) / 65535, in uint32_t -- the
      * largest the numerator can be is 65535^2, which fits, and is exactly the
@@ -148,7 +143,7 @@ static_assert(sizeof(Color) == (STRIPSEQ_WHITE_CHANNEL ? 8 : 6),
 
 namespace colors {
 
-/* `inline constexpr` keeps these constant-initialised, so they live in flash
+/* `inline constexpr` keeps these constant-initialized, so they live in flash
  * and run no code before main(). */
 inline constexpr Color black    = Color::rgb(0, 0, 0);
 inline constexpr Color red      = Color::rgb8(255, 0, 0);
@@ -156,17 +151,12 @@ inline constexpr Color green    = Color::rgb8(0, 255, 0);
 inline constexpr Color blue     = Color::rgb8(0, 0, 255);
 inline constexpr Color rgbwhite = Color::rgb8(255, 255, 255);  /* all three channels; any build */
 
-/* No constant for the W emitter: write Color::rgbw(0, 0, 0, 65535) at the point
- * of use, where the channels are visible.
- *
- * Nothing is named after it, neither a constant nor a Color::white() factory.
- * "White" is unambiguous in a channel context -- Zephyr's LED_COLOR_ID_WHITE
- * sits beside LED_COLOR_ID_RED -- but beside red and blue in a namespace of
- * colors it reads as "the strip looks white", and the phosphor emitter is
- * usually warmer and dimmer than the RGB mix by an amount the library cannot
- * know. rgbwhite has an awkward name on purpose: it is the portable one, and
- * the awkwardness stops it being read as authoritative. Adafruit NeoPixel and
- * NeoPixelBus likewise expose the channel and name no constant. */
+/* No constant for the white LED, and no Color::white(): write
+ * Color::rgbw(0, 0, 0, 65535) at the point of use, where the channels are
+ * visible. Beside red and blue, "white" would read as "the strip looks white",
+ * and the white LED is usually warmer and dimmer than the mix of the other
+ * three. rgbwhite has an awkward name on purpose: it is the one that works in
+ * every build, and should not be taken for the white LED. */
 
 }  // namespace colors
 

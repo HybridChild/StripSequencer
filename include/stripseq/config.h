@@ -4,28 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Build-time configuration: two knobs, both overridable from the build system.
+/* The library's two settings. Define them for the library and for everything
+ * that includes its headers alike, in CMake or through Kconfig: README.md,
+ * "Configuration". Why they are macros is docs/DESIGN.md, "The C++ around it".
  *
- * Both are #ifndef-guarded, which is what lets the Zephyr module in
- * zephyr/CMakeLists.txt translate Kconfig into -D definitions without a single
- * Zephyr-aware line anywhere in include/ or src/.
- *
- * STRIPSEQ_WHITE_CHANNEL changes *compiled behaviour* rather than a constant:
- * sizeof(Color), the size of every step and Strip::bytes_per_pixel all follow
- * it. No single compiled artifact represents both settings, which is why the
- * host build compiles the whole library once for each -- see
- * cmake/stripseq_variant.cmake.
- *
- * Macros rather than template parameters. For the white channel that is
- * forced: it changes a struct's layout, which a template parameter cannot do
- * without splitting every downstream type as well.
- *
- * For the segment capacity it is a choice. Nothing holds a Strip*, so Strip<N>
- * would infect nothing. It is a macro because an unused slot costs 16 bytes
- * against a pixel buffer of hundreds, and a system has one or two strips. The
- * price is that every strip is sized alike. Sequences are the opposite case, a
- * dozen of them with one to eight steps each, which is why SequenceBuf<N> takes
- * its capacity as a parameter.
+ * Both are #ifndef-guarded, which is what lets zephyr/CMakeLists.txt turn
+ * Kconfig into definitions with no Zephyr-aware line in include/ or src/.
  */
 
 #ifndef STRIPSEQ_CONFIG_H_
@@ -53,12 +37,9 @@
  * public header opens `namespace stripseq::inline STRIPSEQ_SETTINGS`. Inline,
  * so nobody writes it -- stripseq::Strip is stripseq::rgb_4_segments::Strip.
  *
- * It is there for the linker. An application and a library built with different
- * settings disagree about the size of a Color or a Strip, and the linker
- * matches functions by name, which says nothing about sizes. With the settings
- * in every name the two do not match, and the link stops at an undefined
- * stripseq::rgbw_4_segments::Strip instead of producing a program that writes
- * past its pixels.
+ * It is there for the linker, which matches functions by name and does not know
+ * that two builds disagree about the size of a Color. With the settings in
+ * every name, an application built with other settings does not link.
  *
  * STRIPSEQ_MAX_SEGMENTS is pasted in as it is written, so it has to be a plain
  * number: neither (4) nor another constant's name makes a namespace. */

@@ -5,30 +5,13 @@
  */
 
 /* Sequencer: the playhead, and the one bit of state around it -- whether the
- * playhead follows the clock or stands still.
+ * playhead follows the clock or stands still. Why one bit is enough is
+ * docs/DESIGN.md, "The sequencer", and which calls start, stop and resume an
+ * animation is docs/FEATURES.md, "Playing a sequence".
  *
- * Nothing stores a playhead that has to be advanced: while playing, the
- * sequencer keeps the instant its position was 0 and derives the playhead from
- * the clock on every call. Never store one and advance it each frame: it would
- * drift by every frame that comes late.
- *
- * One bit, not a state machine, because every extra state is derivable.
- * Complete is the playhead past the sequence's end -- and the wrong signal
- * for removing a segment, whose last pixel is a full stagger behind, which is
- * why removal asks Strip::finished(). Idle is a sequence with no steps.
- * Paused and loaded-but-never-played are the same condition reached from two
- * directions. With no states there are no transition verbs either; each is
- * already one call or two:
- *
- *   start from the top   seek(0), then play(now)
- *   stop                 seek(0)
- *   resume               play(now)
- *   unload               load(no_sequence)
- *   re-trigger           load() again, which resets the playhead
- *
- * Every operation is total, which leaves SequenceBuilder::build() as the only
- * place in the library that reports an Error. The one other refusal is the
- * false Strip::add() returns on a full list.
+ * While playing, the sequencer keeps the instant its position was 0 and derives
+ * the playhead from the clock on every call. Never store a playhead and advance
+ * it each frame: it would drift by every frame that comes late.
  */
 
 #ifndef STRIPSEQ_SEQUENCER_H_
@@ -40,12 +23,11 @@
 
 namespace stripseq::inline STRIPSEQ_SETTINGS {
 
-/* A clock reading narrow enough to wrap while a device runs: 32-bit
- * milliseconds roll over after 49.7 days. Every function that takes now_ms
- * takes int64_t, and has a deleted overload for these, because widening one
- * converts silently -- -Wconversion stays quiet, since no value is lost -- and
- * keeps the wrap as a 2^32 ms jump backwards. Extend the tick to 64 bits
- * first: under Zephyr that is k_uptime_get() in place of k_uptime_get_32().
+/* A clock reading narrow enough to wrap while a device runs. Every function
+ * that takes now_ms takes int64_t, and has a deleted overload for these:
+ * docs/DESIGN.md, "Time". Under Zephyr use k_uptime_get(), never
+ * k_uptime_get_32(). Extend any other 32-bit tick to 64 bits first, as
+ * docs/FEATURES.md does in "The clock".
  *
  * A concept rather than an overload on uint32_t, for two reasons. uint32_t is
  * unsigned int on one target and unsigned long on another, so an overload on

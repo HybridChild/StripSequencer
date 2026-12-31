@@ -225,5 +225,5 @@ Build-time configuration comes in two kinds, and conflating them is what makes b
 
 - **[`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6–§7** — what happens when the two sides of a link were built with different settings, and why a variant needs a check whose expectation comes from outside the mechanism.
 - **[`testing-guide.md`](testing-guide.md) §5** — the direct cost of §3: the suite compiles once per variant, and what that means for choosing a framework.
-- **`include/stripseq/config.h`** — the reference half of §2: why each of the two knobs is a macro, including the one that had a genuine choice.
+- **`docs/DESIGN.md`, "The C++ around it"** — the reference half of §2: why each of the two knobs in `include/stripseq/config.h` is a macro, including the one that had a genuine choice.
 - **The root `CMakeLists.txt` and `zephyr/CMakeLists.txt`** — the three `stripseq_add_variant` calls with the reason there are three, and the Zephyr module that turns `CONFIG_STRIPSEQ_*` into the same `-D` flags.

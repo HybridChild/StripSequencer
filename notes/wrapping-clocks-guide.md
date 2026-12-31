@@ -485,8 +485,8 @@ c++ -std=c++20 -I"$REPO/include" -DPASS_THE_TICK -fsyntax-only tick.cpp
 tick.cpp:43:9: error: call to deleted member function 'play'
    43 |     seq.play(start);
       |     ~~~~^~~~
-.../include/stripseq/sequencer.h:84:37: note: candidate function [with T = unsigned int] has been explicitly deleted
-   84 |     template <wrapping_tick T> void play(T) = delete;
+.../include/stripseq/sequencer.h:74:37: note: candidate function [with T = unsigned int] has been explicitly deleted
+   74 |     template <wrapping_tick T> void play(T) = delete;
       |                                     ^
 ```
 

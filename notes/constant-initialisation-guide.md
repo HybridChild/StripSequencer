@@ -92,7 +92,7 @@ consteval SequenceBuf<N> build_const() const {
 On the valid path the compiler never reaches a call, so the evaluation succeeds. On an invalid path it reaches exactly one, and the diagnostic names it:
 
 ```
-sequence.h:355:46: error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
+sequence.h:351:46: error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 Three details carry most of the weight.
@@ -289,7 +289,7 @@ xcxx -c invalid.cpp
 ```
 
 ```
-include/stripseq/sequence.h:355:46: error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
+include/stripseq/sequence.h:351:46: error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 Change the `0` to `500` and it compiles. Then try each of the other mistakes — no steps, `.repeat(0)`, `.landing_color(…)` on an endless sequence — and read which function each one names.

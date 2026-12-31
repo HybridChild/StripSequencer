@@ -4,12 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Segment: the only part of the design that knows pixels exist.
- *
- * A run of pixels, the sequencer driving them, and the pixel_delay that
+/* Segment: a run of pixels, the sequencer driving them, and the pixel_delay that
  * staggers them -- plus, optionally, a function that draws in place of the
- * sequence. There is no per-pixel state here and there must never be: that
- * invariant is the whole argument of docs/DESIGN.md.
+ * sequence. Never add per-pixel state here: docs/DESIGN.md, "One number for
+ * space".
  */
 
 #ifndef STRIPSEQ_SEGMENT_H_
@@ -30,7 +28,7 @@ namespace stripseq::inline STRIPSEQ_SETTINGS {
  *                position on the strip. A segment therefore behaves identically
  *                wherever it sits, and hash(index) stays stable if it moves.
  *   count        how many pixels the segment covers, which is what a color that
- *                depends on position needs to normalise it.
+ *                depends on position needs to normalize it.
  *   returns      a Sample. See Sample for the contract; reporting the hold
  *                honestly is what lets a segment driven by your function sleep
  *                exactly as long as one driven by a step list.
@@ -50,7 +48,7 @@ using ColorFn = Sample (*)(int32_t playhead_ms, uint16_t index, uint16_t count);
  * Wellons' lowbias32: every input bit reaches every output bit, so any bits
  * of the result are as good as any others and `hash(i) % span` scatters
  * evenly. Never reduce a multiplicative hash like i * 2654435761 that way: the
- * remainder is near-linear in i, so neighbouring pixels land one of two fixed
+ * remainder is near-linear in i, so neighboring pixels land one of two fixed
  * distances apart and fire as a chase. A bijection on uint32_t, so distinct inputs
  * never collide; hash(0) is 0. */
 constexpr uint32_t hash(uint32_t x) {
@@ -72,9 +70,7 @@ public:
      *
      * A negative delay is the mirror image of the positive: the last pixel
      * leads and pixel 0 lags furthest, so a wipe crosses from the other end and
-     * takes as long. Never have pixel 0 lead instead, with the rest looking
-     * ahead of the playhead: a finite sequence would then start nearly
-     * finished. */
+     * takes as long. */
     void set_pixel_delay(int32_t ms);
 
     /* The stagger, by fit: the delay that spreads total_ms evenly across the
@@ -83,11 +79,8 @@ public:
      * does. It sets the same one delay as set_pixel_delay(), so the later of
      * the two calls is the one that counts.
      *
-     * A method, because the segment knows its own count, and because the share
-     * is seldom a whole number of milliseconds: it is kept to the nearest
-     * 1/256, which leaves the error across a ring under 1 ms up to 511 pixels.
-     * In whole milliseconds the last pixel would meet the first at a visible
-     * seam. */
+     * The share of each pixel is kept to the nearest 1/256 ms, which leaves the
+     * error across a ring under 1 ms up to 511 pixels. */
     void spread(int32_t total_ms);
 
     /* Both clamp rather than refuse. No pixel can lag by more than 2^23 - 1 ms,
