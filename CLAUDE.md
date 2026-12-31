@@ -86,7 +86,7 @@ The guides follow a shared skeleton, and an edit keeps it: an opening roadmap, n
 
 ## Bench hardware
 
-An 11-pixel RGBW strip. Its main board is a Nucleo-H753ZI, over I2S3 on PD6 through `worldsemi,ws2812-i2s`. The Nucleo-U083RC, F072RB and F401RE drive the same strip over SPI, and strip_demo's README says what each needs from Zephyr.
+An 11-pixel RGBW strip. Its main board is a Nucleo-H753ZI, over I2S3 on PD6 through `worldsemi,ws2812-i2s`. The Nucleo-U083RC drives the same strip from a UART, the F072RB and F401RE drive it over SPI, and strip_demo's README says what each needs from Zephyr.
 
 The one fact that reaches into everything host-side: the bench runs `STRIPSEQ_WHITE_CHANNEL=1`, which is **not** the library default, so RGBW is a first-class entry in the host test matrix.
 

@@ -6,14 +6,14 @@
 
 /*
  * The bench strip on a Nucleo-F401RE: the same 11 SK6812-class RGBW pixels
- * (ILPL-K501), wired as on the U083, data out on PB5 (Arduino D4) and SCK on
- * PB3 (Arduino D3). Here both are SPI1's, on AF5. The U083's overlay gives
+ * (ILPL-K501), wired as on the F072, data out on PB5 (Arduino D4) and SCK on
+ * PB3 (Arduino D3). Here both are SPI1's, on AF5. The F072's overlay gives
  * the reasons this one shares: why SCK is routed though the strip never reads
  * it, and why DMA rather than interrupts.
  *
  * The F4's SPI has no TX FIFO, only a one-frame buffer, and its DMA is the
- * stream controller rather than the U0's channels. It does not show the
- * U083's green-MSB fault without the patch in zephyr/patches.yml, measured
+ * stream controller rather than the F0's channels. It does not show the
+ * F072's green-MSB fault without the patch in zephyr/patches.yml, measured
  * on the bench: MOSI rises half an SPI bit before the first SCK edge, as
  * mode 0 requires, and pixel 0 matches the rest.
  */
@@ -48,18 +48,18 @@
 
 		/*
 		 * SPI1 runs from the 84 MHz APB2 clock, and power-of-two
-		 * prescalers miss the U083's 3 MHz. /16 gives 5.25 MHz, 190 ns
+		 * prescalers miss the F072's 3 MHz. /16 gives 5.25 MHz, 190 ns
 		 * per SPI bit, so a high time is a multiple of 190 ns and none
 		 * falls between 571 and 762 ns. 7-bit symbols take the longer:
 		 * 0x78 is 762 ns high and 571 ns low, 0x60 is 381 ns high and
-		 * 952 ns low, 1.33 us per LED bit as on the U083.
+		 * 952 ns low, 1.33 us per LED bit as on the F072.
 		 *
 		 * A 571 ns T1H is inside the SK6812 datasheet's 600 +/- 150 ns,
 		 * and these pixels read it as a 0, measured on the bench: with
 		 * 6-bit symbols (0x38, 0x30) every frame decoded as black. They
-		 * take 625 ns from the H753 and 667 ns from the U083.
+		 * take 625 ns from the H753 and 667 ns from the F072.
 		 *
-		 * The symbols straddle byte boundaries, so unlike the U083's a
+		 * The symbols straddle byte boundaries, so unlike the F072's a
 		 * gap between bytes can land inside a high time. DMA keeps the
 		 * bytes back to back: one byte lasts 1.5 us, ample time for a
 		 * stream to refill the data register.

@@ -32,7 +32,7 @@ Most of these stop the build where your code has to change. The compiler does no
 
 - `samples/blink`, the smallest complete Zephyr application, and `samples/flame`, a fire drawn from a `ColorFn`.
 - Board overlays for the Nucleo-U083RC, for every sample, and for the Nucleo-F072RB and Nucleo-F401RE, for `strip_demo`.
-- A patch for Zephyr's STM32 SPI driver, which removes a stray green bit from the first pixel on the Nucleo-U083RC and Nucleo-F072RB. `zephyr/patches.yml` says how to apply it.
+- A patch for Zephyr's STM32 SPI driver, which removes a stray green bit from the first pixel on the Nucleo-F072RB. `zephyr/patches.yml` says how to apply it.
 - `scripts/twister.sh`, which builds every sample on every board it supports, and `scripts/ci-local`, which runs everything CI runs.
 - `reports/`, with the library's footprint and the cycles a frame takes, at each release.
 

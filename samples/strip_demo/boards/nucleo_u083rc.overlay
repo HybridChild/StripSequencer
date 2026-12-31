@@ -6,73 +6,68 @@
 
 /*
  * The bench strip on a Nucleo-U083RC: the same 11 SK6812-class RGBW pixels
- * (ILPL-K501), driven from SPI3 with data out on PB5 (Arduino D4). The U0 has
- * no I2S, so each LED bit is a short symbol on MOSI instead.
+ * (ILPL-K501), driven from USART1 with data out on PA9 (Arduino D8). The U0
+ * has no I2S, so each LED bit is a short symbol on TX instead, with the
+ * USART's own start and stop bits as the symbol's first and last.
  *
- * SCK is routed to PB3 (Arduino D3) although the strip never reads it, so
- * keep D3 free. The controller receives only with SCK on a pin, measured on
- * the bench, and the driver's DMA path finishes a transfer only once its
- * receive side has: with SCK internal, every frame waits out the driver's
- * one-second timeout and returns -EAGAIN. MISO stays unrouted, so the unused
- * received bytes read as zero.
- *
- * SPI3 rather than the board's SPI1, whose SCK shares PA5 with the user LED
- * and whose pins the board already hands to the Arduino header.
+ * PA9 because no USART or LPUART transmits on PB5 (D4), where the other
+ * boards' SPI puts the strip. USART1 is the board's Arduino serial on D8 and
+ * D2; the strip only receives, so PA10 (D2) is left unrouted and free.
  */
 
 #include <zephyr/dt-bindings/led/led.h>
 
 /*
- * DMA keeps the symbols back to back. Fed by interrupt, a 48 MHz M0+ leaves
- * gaps between bytes, which only stretch each bit's low time but eat into
- * the margin before the strip mistakes a gap for a reset. The DMAMUX request
- * lines are SPI3's, as Zephyr's own spi_loopback overlay for the U083 uses
- * them; the driver wants both directions even for a write. dma1 and dmamux1
- * are already enabled by the board. CONFIG_SPI_STM32_DMA is in this board's
- * .conf.
- *
- * The Zephyr tree needs the patch in zephyr/patches.yml. Without it the DMA
- * path enables the SPI before arming the DMA, and an enabled master with
- * nothing to send holds MOSI high, measured on the bench: the high runs into
- * the first symbol, so the first pixel always reads its green MSB as a 1.
+ * The strip driver uses only the asynchronous UART API, which the STM32 UART
+ * driver implements with DMA, so the TX request line is required. RX has
+ * none: the strip driver never receives, and the UART driver sets up each
+ * direction only if it is named. The DMAMUX request is USART1 TX's (LL_DMAMUX_REQ_USART1_TX).
+ * dma1 and dmamux1 are already enabled by the board, and the strip driver
+ * selects CONFIG_UART_ASYNC_API, which selects DMA.
  */
-&spi3 {
-	status = "okay";
-	/*
-	 * Between frames the line must read low, or the next frame's first bit
-	 * is lost. The HAL's pinctrl node for MOSI already carries a pull-down,
-	 * which holds it there if the peripheral lets go of the pin when a
-	 * transfer ends.
-	 */
-	pinctrl-0 = <&spi3_mosi_pb5 &spi3_sck_pb3>;
+&usart1 {
+	pinctrl-0 = <&usart1_tx_pa9>;
 	pinctrl-names = "default";
-	dmas = <&dmamux1 2 41 (STM32_DMA_PERIPH_TX | STM32_DMA_PRIORITY_HIGH)>,
-	       <&dmamux1 1 40 (STM32_DMA_PERIPH_RX | STM32_DMA_PRIORITY_HIGH)>;
-	dma-names = "tx", "rx";
+	dmas = <&dmamux1 1 70 (STM32_DMA_PERIPH_TX | STM32_DMA_PRIORITY_HIGH)>;
+	dma-names = "tx";
 
-	led_strip: ilpl_k501@0 {
+	/*
+	 * Ten bits to a frame, start and stop included, carry exactly two
+	 * 5-bit symbols. At 4 MHz a UART bit is 250 ns and an LED bit 1.25 us.
+	 * The UART driver switches to oversampling by 8 to reach it from the
+	 * 48 MHz bus clock, which costs only receive tolerance.
+	 *
+	 * tx-invert makes the line idle low, as the strip needs between frames,
+	 * and turns the start bit into a high and the stop bit into a low.
+	 */
+	current-speed = <4000000>;
+	data-bits = <8>;
+	parity = "none";
+	stop-bits = "1";
+	tx-invert;
+
+	led_strip: ilpl_k501 {
 		status = "okay";
-		compatible = "worldsemi,ws2812-spi";
-		reg = <0>;
+		compatible = "worldsemi,ws2812-uart";
 
 		chain-length = <11>;
 
 		/*
-		 * Each data bit is one 4-bit symbol at 3 MHz, the 48 MHz system
-		 * clock divided by 16: 333 ns per SPI bit, 1.33 us per LED bit.
-		 * 0xC is 667 ns high and 0x8 is 333 ns, the SK6812's T1H and T0H
-		 * within its 150 ns tolerance. Both end low, so a pause between
-		 * bytes only lengthens a bit's low time.
+		 * 0b11000 is 500 ns high and 750 ns low, 0b10000 250 ns high and
+		 * 1 us low: the SK6812's T1H, T1L, T0H and T0L all within its
+		 * 150 ns tolerance. Both end low, so a pause between frames only
+		 * lengthens a bit's low time.
 		 */
-		spi-max-frequency = <3000000>;
-		bits-per-symbol = <4>;
-		spi-one-frame = <0xC>;
-		spi-zero-frame = <0x8>;
+		bits-per-symbol = <5>;
+		one-symbol = <0x18>;
+		zero-symbol = <0x10>;
 		reset-delay = <80>;
 
 		/*
-		 * The order the chip expects on the wire. The driver reads it on
-		 * the RGB path, and fills the white slot with zero.
+		 * The order the chip expects on the wire. The RGB path hands this
+		 * to the driver; led_strip_update_channels() consults it nowhere,
+		 * so on the RGBW path the Zephyr module's adapter reads it to
+		 * build its own permute.
 		 */
 		color-mapping = <LED_COLOR_ID_GREEN
 				 LED_COLOR_ID_RED
