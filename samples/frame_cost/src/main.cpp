@@ -114,7 +114,7 @@ static int64_t rainbow() {
     below.load(kRainbow);
     below.play(0);
     Segment s = whole(below);
-    s.set_pixel_delay_q8(spread(3000, kPixels));
+    s.spread(3000);
     strip.add(s);
     return 1234;
 }

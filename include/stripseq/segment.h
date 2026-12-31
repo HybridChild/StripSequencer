@@ -62,47 +62,37 @@ constexpr uint32_t hash(uint32_t x) {
     return x;
 }
 
-/* Fit intent: the delay that spreads total_ms evenly across count pixels.
- * A free function rather than a Segment method, because the result is just a
- * delay -- once computed there is nothing about it left to remember.
- *
- * Rounded to the nearest 1/256 ms, so the accumulated error across a ring
- * stays under 1 ms up to 511 pixels; a floor reaches it at 257. A count
- * of 0 gives 0, and a delay too large for int32_t saturates. */
-constexpr int32_t spread(uint32_t total_ms, uint16_t count) {
-    if (count == 0)
-        return 0;
-
-    /* The whole milliseconds and the remainder's share of 256, rounded to
-     * nearest, so total_ms * 256 is never formed: in uint32_t it would wrap
-     * past 4.6 hours, and in uint64_t it is a library call on a Cortex-M.
-     * rest < count, so rest * 256 stays under 2^24. */
-    const uint32_t whole = total_ms / count;
-    const uint32_t rest = total_ms % count;
-    const uint32_t fraction = (rest * 256 + count / 2) / count;   /* 0..256 */
-
-    if (whole > (uint32_t{INT32_MAX} - fraction) / 256)
-        return INT32_MAX;
-    return static_cast<int32_t>(whole * 256 + fraction);
-}
-
 class Segment {
 public:
     Segment(uint16_t first, uint16_t count, Sequencer& seq);
 
-    /* How far each pixel lags the one before it: pixel i looks i * pixel_delay
-     * behind the sequencer's playhead, and 0, the default, shows every pixel
-     * the same moment. A negative delay is the mirror image of the positive:
-     * the last pixel leads and pixel 0 lags furthest, so a wipe crosses from
-     * the other end and takes as long. Never have pixel 0 lead instead, with
-     * the rest looking ahead of the playhead: a finite sequence would then
-     * start nearly finished.
+    /* The stagger, by speed: how far each pixel lags the one before it. Pixel i
+     * looks i * ms behind the sequencer's playhead, and 0, the default, shows
+     * every pixel the same moment.
      *
-     * Each setter returns false for a delay whose product with count - 1 would
-     * overflow the pixel loop. Not [[nodiscard]], for the reason Strip::add()
-     * gives. */
-    bool set_pixel_delay(int32_t ms);            /* milliseconds */
-    bool set_pixel_delay_q8(int32_t ms_q8);      /* 1/256 ms, which is how it is stored */
+     * A negative delay is the mirror image of the positive: the last pixel
+     * leads and pixel 0 lags furthest, so a wipe crosses from the other end and
+     * takes as long. Never have pixel 0 lead instead, with the rest looking
+     * ahead of the playhead: a finite sequence would then start nearly
+     * finished. */
+    void set_pixel_delay(int32_t ms);
+
+    /* The stagger, by fit: the delay that spreads total_ms evenly across the
+     * segment's pixels, so a loop of that length shows once from end to end and
+     * joins up on a ring. A negative total mirrors it, as a negative delay
+     * does. It sets the same one delay as set_pixel_delay(), so the later of
+     * the two calls is the one that counts.
+     *
+     * A method, because the segment knows its own count, and because the share
+     * is seldom a whole number of milliseconds: it is kept to the nearest
+     * 1/256, which leaves the error across a ring under 1 ms up to 511 pixels.
+     * In whole milliseconds the last pixel would meet the first at a visible
+     * seam. */
+    void spread(int32_t total_ms);
+
+    /* Both clamp rather than refuse. No pixel can lag by more than 2^23 - 1 ms,
+     * about 2.3 hours, so set_pixel_delay() stops where the furthest pixel
+     * does, and spread() stops at that total. */
 
     /* Draws with fn from here on; nullptr goes back to the sequence. The
      * stagger applies either way, before fn is asked. */
@@ -149,7 +139,7 @@ private:
     uint16_t   first_ = 0;
     uint16_t   count_ = 0;
     Sequencer* sequencer_ = nullptr;   /* null only in an empty slot */
-    int32_t    delay_q8_ = 0;
+    int32_t    delay_q8_ = 0;          /* the lag per pixel, in 1/256 ms */
     ColorFn    color_fn_ = nullptr;
 };                                 /* 16 bytes on a 32-bit target */
 

@@ -157,7 +157,7 @@ static void recipe_rainbow() {
     seq.play(now());
 
     Segment s(0, kPixels, seq);
-    s.set_pixel_delay_q8(spread(3000, kPixels));   // the whole wheel across the segment
+    s.spread(3000);               // the whole wheel across the segment
     strip.add(s);
 }
 
@@ -166,7 +166,7 @@ static void recipe_static_gradient() {
     seq.seek(0);                  // seeked, never played: the playhead does not move
 
     Segment s(0, kPixels, seq);
-    s.set_pixel_delay_q8(spread(3000, kPixels));
+    s.spread(3000);
     strip.add(s);
 }
 
@@ -360,10 +360,8 @@ TEST_CASE("Rainbow cycle: each pixel shows what its predecessor showed 100 ms ea
     begin();
     recipe_rainbow();
 
-    /* spread(3000, 30) is exactly 100 ms, so the comparison is exact, and the
-     * seam on the ring obeys the same rule as every other pair. */
-    REQUIRE(spread(3000, kPixels) == 100 * 256);
-
+    /* 3000 ms over 30 pixels is exactly 100 each, so the comparison is exact,
+     * and the seam on the ring obeys the same rule as every other pair. */
     uint8_t earlier[kBytes];
     for (int64_t t = 100; t < 6100; t += 13) {
         render_at(t - 100);

@@ -27,8 +27,8 @@
  *   re-trigger           load() again, which resets the playhead
  *
  * Every operation is total, which leaves SequenceBuilder::build() as the only
- * place in the library that reports an Error. Elsewhere a refusal is a false
- * from a strip or segment call that changes nothing.
+ * place in the library that reports an Error. The one other refusal is the
+ * false Strip::add() returns on a full list.
  */
 
 #ifndef STRIPSEQ_SEQUENCER_H_

@@ -116,7 +116,7 @@ static void show_rainbow(int64_t now) {
     seq.load(kRainbow);
     seq.play(now);
     Segment s(0, kPixels, seq);
-    s.set_pixel_delay_q8(spread(3000, kPixels));
+    s.spread(3000);
     strip.add(s);
 }
 
@@ -124,7 +124,7 @@ static void show_gradient(int64_t) {
     seq.load(kRainbow);
     seq.seek(0);
     Segment s(0, kPixels, seq);
-    s.set_pixel_delay_q8(spread(3000, kPixels));
+    s.spread(3000);
     strip.add(s);
 }
 

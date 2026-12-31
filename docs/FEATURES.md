@@ -251,15 +251,15 @@ A negative delay counts from the other end: the last pixel looks at the sequence
 
 ### Speed or fit
 
-`set_pixel_delay(ms)` sets a speed: a comet at 16 ms per pixel travels at the same rate on any length of strip. To fit an animation to the segment instead, whatever its length, divide the span by the pixel count with `spread()`:
+`set_pixel_delay(ms)` sets a speed: a comet at 16 ms per pixel travels at the same rate on any length of strip. To fit an animation to the segment instead, whatever its length, give `spread()` the time the whole segment should cover:
 
 ```cpp
-s.set_pixel_delay_q8(spread(3000, kPixels));   // the 3000 ms loop across the whole segment
+s.spread(3000);   // the 3000 ms loop across the whole segment
 ```
 
-The delay is stored in 1/256 ms, so a division that does not come out even leaves no visible seam where a ring joins up. `spread()` returns that unit, which is why it goes through `set_pixel_delay_q8()`.
+Each pixel gets an equal share of it as its delay, kept to a fraction of a millisecond, so a division that does not come out even leaves no visible seam where a ring joins up. `spread(-3000)` is the mirror image. Both calls set the same delay, so the later one counts.
 
-Both setters return `false`, and change nothing, for a delay that would put the last pixel more than about 2.3 hours from the first.
+A pixel can lag by at most about 2.3 hours, and both calls clamp a delay that would take the furthest one beyond that.
 
 ## Drawing with a function: `ColorFn`
 

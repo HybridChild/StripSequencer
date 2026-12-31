@@ -65,7 +65,7 @@ extern "C" [[noreturn]] void _start() {
     strip.add(segment);
 
     Segment top(0, kPixels, overlay);
-    top.set_pixel_delay_q8(spread(input, kPixels));
+    top.spread(input);
     top.set_color_fn(dimmed);
     strip.add(top);
 

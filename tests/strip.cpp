@@ -160,7 +160,7 @@ TEST_CASE("a segment that runs past the end paints its visible part only") {
          * those past the end would change sooner, the last of them, at 900, in
          * 100 ms. */
         Segment overhanging(6, 8, seq);
-        REQUIRE(overhanging.set_pixel_delay(-100));
+        overhanging.set_pixel_delay(-100);
         REQUIRE(strip.add(overhanging));
 
         CHECK(strip.render(900) == 500);
@@ -232,7 +232,7 @@ TEST_CASE("the hold is the smallest across every pixel") {
     seq.load(red_then_blue);
     seq.play(0);
     Segment s(0, 5, seq);
-    REQUIRE(s.set_pixel_delay(100));
+    s.set_pixel_delay(100);
 
     uint8_t buffer[kBytes];
     Strip strip(buffer);
@@ -282,9 +282,9 @@ TEST_CASE("rendering is stateless: the same segments and time give the same fram
     spare.play(0);
 
     Segment background(0, kPixels, under);
-    REQUIRE(background.set_pixel_delay(25));
+    background.set_pixel_delay(25);
     Segment overlay(2, 5, over);
-    REQUIRE(overlay.set_pixel_delay(-150));
+    overlay.set_pixel_delay(-150);
 
     /* Built directly. */
     uint8_t a[kBytes];
@@ -342,7 +342,7 @@ TEST_CASE("an alert ends over a landed wipe without blanking it") {
     uint8_t buffer[kBytes];
     Strip strip(buffer);
     Segment staggered(0, kPixels, wipe_seq);
-    REQUIRE(staggered.set_pixel_delay(30));
+    staggered.set_pixel_delay(30);
     REQUIRE(strip.add(staggered));
 
     /* The last pixel lands 9 x 30 ms after the first's 200. */
@@ -373,7 +373,7 @@ TEST_CASE("finished waits for every segment its sequencer drives") {
     seq.play(0);
     const Segment together(0, 5, seq);
     Segment staggered(5, 5, seq);
-    REQUIRE(staggered.set_pixel_delay(50));
+    staggered.set_pixel_delay(50);
 
     uint8_t buffer[kBytes];
     Strip strip(buffer);
@@ -420,7 +420,7 @@ TEST_CASE("a clipped segment finishes by the time its last visible pixel stops t
     seq.load(flash);
     seq.play(0);
     Segment overhanging(6, 10, seq);
-    REQUIRE(overhanging.set_pixel_delay(50));
+    overhanging.set_pixel_delay(50);
 
     uint8_t buffer[kBytes];
     Strip strip(buffer);
