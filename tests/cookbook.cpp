@@ -90,7 +90,7 @@ static bool same_pixel(const uint8_t* a, uint16_t i, const uint8_t* b, uint16_t 
 }
 
 /* Whether every channel of pixel i in frame a is no brighter than pixel j in
- * frame b. Per byte, so it holds whatever gamma and the channel count do. */
+ * frame b. Per byte, so it holds whatever the channel count is. */
 static bool no_brighter(const uint8_t* a, uint16_t i, const uint8_t* b, uint16_t j) {
     for (size_t k = 0; k < Strip::bytes_per_pixel; ++k)
         if (a[size_t{i} * Strip::bytes_per_pixel + k] > b[size_t{j} * Strip::bytes_per_pixel + k])
@@ -756,11 +756,10 @@ uint32_t golden_hash(const Recipe& recipe) {
     return h;
 }
 
-/* One table per behavioural configuration. tight has no table of its own: a
- * capacity has no business reaching the output, so it must match the
- * default's. Regenerate deliberately, with the skipped case below, and review
- * the diff. */
-#if !STRIPSEQ_WHITE_CHANNEL && STRIPSEQ_GAMMA
+/* One table per channel count. tight has no table of its own: a capacity has
+ * no business reaching the output, so it must match the default's. Regenerate
+ * deliberately, with the skipped case below, and review the diff. */
+#if !STRIPSEQ_WHITE_CHANNEL
 constexpr uint32_t kGolden[] = {
     0x2E7AF85Du,  /* Blink */
     0x6D65D87Fu,  /* Breathe */
@@ -774,7 +773,7 @@ constexpr uint32_t kGolden[] = {
     0x49A0F6BFu,  /* Twinkle */
     0xF6536567u,  /* Alert over a background */
 };
-#elif STRIPSEQ_WHITE_CHANNEL && STRIPSEQ_GAMMA
+#else
 constexpr uint32_t kGolden[] = {
     0x6B34857Fu,  /* Blink */
     0x708BDB15u,  /* Breathe */
@@ -787,34 +786,6 @@ constexpr uint32_t kGolden[] = {
     0x7ACADF9Cu,  /* Two halves, converging */
     0x9BFC22C7u,  /* Twinkle */
     0xF2C98435u,  /* Alert over a background */
-};
-#elif !STRIPSEQ_WHITE_CHANNEL && !STRIPSEQ_GAMMA
-constexpr uint32_t kGolden[] = {
-    0x2E7AF85Du,  /* Blink */
-    0xC9BC2DD7u,  /* Breathe */
-    0x50A3E4FCu,  /* Comet */
-    0x94122595u,  /* Rainbow cycle */
-    0x421EF835u,  /* Static gradient */
-    0x415F705Cu,  /* Wipe */
-    0x0332DF3Eu,  /* Progress bar */
-    0xC995E008u,  /* Two halves, different */
-    0xB5B317B9u,  /* Two halves, converging */
-    0x2793422Fu,  /* Twinkle */
-    0x5C3AADB3u,  /* Alert over a background */
-};
-#else
-constexpr uint32_t kGolden[] = {
-    0x6B34857Fu,  /* Blink */
-    0x4C609275u,  /* Breathe */
-    0x3D996052u,  /* Comet */
-    0xE2C35D41u,  /* Rainbow cycle */
-    0x2F011545u,  /* Static gradient */
-    0xEB5DA992u,  /* Wipe */
-    0xE7D20464u,  /* Progress bar */
-    0x914DF1D2u,  /* Two halves, different */
-    0x1FCC2F21u,  /* Two halves, converging */
-    0xE57C8741u,  /* Twinkle */
-    0x2CD651F5u,  /* Alert over a background */
 };
 #endif
 
@@ -831,13 +802,12 @@ TEST_CASE("every recipe matches its golden hash") {
 }
 
 /* Prints this variant's table as source, to paste over the matching one
- * above. Run once per behavioural variant:
+ * above. Run in default and in rgbw:
  *
  *   build/tests_default -tc='print the golden hashes' --no-skip
  */
 TEST_CASE("print the golden hashes" * doctest::skip()) {
-    std::printf("#if %sSTRIPSEQ_WHITE_CHANNEL && %sSTRIPSEQ_GAMMA\n",
-                STRIPSEQ_WHITE_CHANNEL ? "" : "!", STRIPSEQ_GAMMA ? "" : "!");
+    std::printf("#if %sSTRIPSEQ_WHITE_CHANNEL\n", STRIPSEQ_WHITE_CHANNEL ? "" : "!");
     std::printf("constexpr uint32_t kGolden[] = {\n");
     for (const Recipe& recipe : kRecipes)
         std::printf("    0x%08Xu,  /* %s */\n", static_cast<unsigned>(golden_hash(recipe)),

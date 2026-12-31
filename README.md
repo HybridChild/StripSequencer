@@ -106,14 +106,13 @@ Give the segment a `pixel_delay` and the same sequence travels down the strip in
 
 ## Configuration
 
-Four build-time options, each an `#ifndef`-guarded macro in [`include/stripseq/config.h`](include/stripseq/config.h). Set them on the library target as `PUBLIC` definitions, so the library and every file that includes its headers agree, or through Kconfig under Zephyr.
+Three build-time options, each an `#ifndef`-guarded macro in [`include/stripseq/config.h`](include/stripseq/config.h). Set them on the library target as `PUBLIC` definitions, so the library and every file that includes its headers agree, or through Kconfig under Zephyr.
 
 | Macro | Kconfig | Default | Effect |
 | --- | --- | --- | --- |
 | `STRIPSEQ_MAX_STEPS` | `CONFIG_STRIPSEQ_MAX_STEPS` | `8` | Steps a sequence can hold. Sets the size of every `Sequence`. |
 | `STRIPSEQ_MAX_SEGMENTS` | `CONFIG_STRIPSEQ_MAX_SEGMENTS` | `4` | Segments a strip can hold. Sets the size of every `Strip`. |
 | `STRIPSEQ_WHITE_CHANNEL` | `CONFIG_STRIPSEQ_WHITE_CHANNEL` | `0` | `1` adds a fourth, white channel to every color and every pixel, for RGBW parts such as the SK6812. |
-| `STRIPSEQ_GAMMA` | `CONFIG_STRIPSEQ_GAMMA` | `1` | Gamma-corrects the 8-bit output through a 256-byte table. `0` converts linearly and links no table. |
 
 ```cmake
 target_compile_definitions(stripseq PUBLIC STRIPSEQ_WHITE_CHANNEL=1)
@@ -141,12 +140,10 @@ The library's code and constants, linked into an application that calls every pa
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB, gamma (the default) | 1946 B | 1850 B |
-| RGB, no gamma | 1676 B | 1580 B |
-| RGBW, gamma | 1990 B | 1914 B |
-| RGBW, no gamma | 1720 B | 1644 B |
+| RGB (the default) | 1946 B | 1850 B |
+| RGBW | 1990 B | 1914 B |
 
-Gamma is the 256-byte table, and the white channel costs almost nothing in code. The constants include one empty `Sequence`, which every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
+The white channel costs almost nothing in code. The constants are the 256-byte gamma table and one empty `Sequence`, which every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 
 On top of that come the compiler's run-time helpers: 294 B on a Cortex-M0, for the 32-bit division it has no instruction for and the builder's 64-bit duration check, and none at all on a Cortex-M4. The compiler also emits `memcpy` and `memset` for copying and clearing structures, 34 B on a Cortex-M0 and 44 B on a Cortex-M4 from newlib-nano. Nothing in the library divides in 64 bits. Building a sequence at run time adds about 200 B where `SequenceBuilder` is used; `build_const()` adds nothing. [`tools/footprint/`](tools/footprint/README.md) produces these figures, symbol by symbol, and [`reports/`](reports/) keeps them for each release.
 
@@ -189,7 +186,7 @@ scripts/twister.sh                 # every sample on every board its sample.yaml
 tools/footprint/footprint.sh       # flash and object sizes, Cortex-M0 and M4
 ```
 
-The host suite builds the whole library five times, once per configuration that changes compiled behaviour plus one at tight capacities, and runs every test in each. The cross-check compiles the library for bare-metal Cortex-M with only the two headers Zephyr's minimal C++ library provides, and fails if an object calls a run-time helper outside a short allowlist: a soft-float routine, `operator new`, anything from libc beyond the compiler's own `memcpy` and `memset`, or a division the design does not account for. It also fails on anything initialised at run time: an `.init_array` entry or a static's guard variable. CI runs the host suite on gcc and clang, plain and under ASan and UBSan, the cross-check, and every sample on every board and in every configuration its `sample.yaml` names, built by Zephyr's twister with warnings as errors.
+The host suite builds the whole library three times, in RGB, in RGBW and at tight capacities, and runs every test in each. The cross-check compiles the library for bare-metal Cortex-M with only the two headers Zephyr's minimal C++ library provides, and fails if an object calls a run-time helper outside a short allowlist: a soft-float routine, `operator new`, anything from libc beyond the compiler's own `memcpy` and `memset`, or a division the design does not account for. It also fails on anything initialised at run time: an `.init_array` entry or a static's guard variable. CI runs the host suite on gcc and clang, plain and under ASan and UBSan, the cross-check, and every sample on every board and in every configuration its `sample.yaml` names, built by Zephyr's twister with warnings as errors.
 
 The scripts are bash and run on Linux and macOS; on Windows, run them under WSL, where flashing and the console also need the ST-LINK attached to WSL with `usbipd`. Each takes a preset from [`CMakePresets.json`](CMakePresets.json), so `cmake --preset` and any IDE that reads presets configure the same trees the scripts do. On macOS `g++` is Apple clang, so the gcc preset needs `STRIPSEQ_GCC_SUFFIX` to name a real GCC — `-16` for Homebrew's `g++-16`. For VS Code, run `scripts/ide-setup.sh` once to write the settings that hold this machine's Zephyr paths, then `scripts/ide-index.sh` after the first builds.
 

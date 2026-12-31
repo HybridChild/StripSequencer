@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Measure what the library costs on a bare-metal Cortex-M: the size of each of
 # its objects on the target, and the flash and RAM it adds to an application,
-# in each of the four configurations that change compiled code, on a Cortex-M0
-# and a Cortex-M4.
+# in RGB and in RGBW, on a Cortex-M0 and a Cortex-M4.
 #
 #   tools/footprint/footprint.sh              # tables, into ./build-footprint
 #   tools/footprint/footprint.sh --symbols    # and every symbol behind them
@@ -38,17 +37,16 @@ SYMBOLS=0
 
 CORES="cortex-m0 cortex-m4"
 
-# name:white:gamma, named as the host variants are.
-CONFIGS="default:0:1 nogamma:0:0 rgbw:1:1 rgbw_nogamma:1:0"
+# name:white, named as the host variants are.
+CONFIGS="default:0 rgbw:1"
 
-# build <dir> <cpu> <white> <gamma>. --fresh for the same reason as in
-# cross-check.sh: the toolchain's flags are read on the first configure only.
+# build <dir> <cpu> <white>. --fresh for the same reason as in cross-check.sh:
+# the toolchain's flags are read on the first configure only.
 build() {
     cmake --fresh -S "$SCRIPT_DIR" -B "$1" -G Ninja \
           -DCMAKE_TOOLCHAIN_FILE="$REPO/cmake/arm-none-eabi.cmake" \
           -DSTRIPSEQ_CROSS_CPU="$2" \
-          -DSTRIPSEQ_WHITE_CHANNEL="$3" \
-          -DSTRIPSEQ_GAMMA="$4" > /dev/null
+          -DSTRIPSEQ_WHITE_CHANNEL="$3" > /dev/null
     cmake --build "$1" > /dev/null
 }
 
@@ -121,10 +119,10 @@ OBJECT_ROWS=""
 
 for cpu in $CORES; do
     for config in $CONFIGS; do
-        IFS=: read -r name white gamma <<< "$config"
+        IFS=: read -r name white <<< "$config"
         dir="$OUT/$cpu-$name"
         echo "building $cpu $name ..." >&2
-        build "$dir" "$cpu" "$white" "$gamma"
+        build "$dir" "$cpu" "$white"
         syms="$(symbols "$dir/footprint")"
 
         code=$(sum library '^\.text$' <<< "$syms")
@@ -135,9 +133,9 @@ for cpu in $CORES; do
         builder=$(sum build '^\.text$' <<< "$syms")
         FLASH_ROWS+="| $cpu | $name | $code | $consts | $ram | $helpers | $libc | $builder |"$'\n'
 
-        # Object sizes depend on the white channel only, and are the same on
-        # both cores, which are both 32-bit; one row per channel setting.
-        if [[ "$cpu" == cortex-m4 && "$gamma" == 1 ]]; then
+        # Object sizes are the same on both cores, which are both 32-bit, so
+        # one core gives a row per configuration.
+        if [[ "$cpu" == cortex-m4 ]]; then
             OBJECT_ROWS+="| $([[ $white == 1 ]] && echo RGBW || echo RGB)"
             OBJECT_ROWS+=" | $(size_of kComet <<< "$syms")"
             OBJECT_ROWS+=" | $(size_of sequencer <<< "$syms")"

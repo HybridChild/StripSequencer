@@ -1,9 +1,9 @@
 # Every phase ends green, and this is what says so.
 #
 # Two axes only. The variants are *not* a matrix axis: one configure produces
-# all five libraries and all five test binaries in the same tree, and
+# all three libraries and all three test binaries in the same tree, and
 # doctest_discover_tests registers every case under its variant's prefix, so a
-# matrix over variants would rebuild everything five times for the same
+# matrix over variants would rebuild everything three times for the same
 # coverage and the same per-variant reporting.
 
 name: CI
@@ -47,7 +47,7 @@ jobs:
       - name: Build
         run: cmake --build --preset default
 
-      # Five variants x every case, each reported under its own name.
+      # Three variants x every case, each reported under its own name.
       - name: Test
         run: ctest --preset default -j
 

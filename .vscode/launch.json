@@ -20,7 +20,7 @@
       "id": "variant",
       "type": "pickString",
       "description": "Which variant's test binary",
-      "options": ["default", "rgbw", "nogamma", "rgbw_nogamma", "tight"],
+      "options": ["default", "rgbw", "tight"],
       "default": "rgbw"
     },
     {

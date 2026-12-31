@@ -1,6 +1,6 @@
 # The guides
 
-Teaching documents, each building one concept from first principles and using this repo — an OS-agnostic C++20 library for animating LED strips, built five times over and cross-compiled for a Cortex-M — as the running example. They are meant to be readable by someone who has never seen this project.
+Teaching documents, each building one concept from first principles and using this repo — an OS-agnostic C++20 library for animating LED strips, built three times over and cross-compiled for a Cortex-M — as the running example. They are meant to be readable by someone who has never seen this project.
 
 The split mirrors [`../docs/`](../docs/): **`docs/` and the comments in the code record what *this* project decided; `notes/` teaches the concept behind it.** Each guide's reference half is a file rather than a document, because every decision is recorded beside the code it governs, and the table below names it.
 
@@ -10,7 +10,7 @@ The guides fall into two groups. The first five are about the build — targets,
 
 1. **[`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md)** — the foundation. What a CMake target is, and what `PUBLIC` really controls. Every build guide below assumes it, and the bug in its §6 is the reason the other four exist in the shape they do.
 2. **[`build-variants-guide.md`](build-variants-guide.md)** — the direct consequence: when a build-time macro changes a *type*, one compiled library is not enough, and the build has to carry several at once.
-3. **[`testing-guide.md`](testing-guide.md)** — how each test case becomes five CTest results, one per configuration, why the suite is compiled once per variant, how to test code that must *not* compile, how to find out what a passing suite does not see, and how to test with inputs nobody wrote by hand. Wants #2 for the per-variant argument, #6 §4 for what the compile-failure probes are probing, and #7 lightly for the generated tests.
+3. **[`testing-guide.md`](testing-guide.md)** — how each test case becomes three CTest results, one per configuration, why the suite is compiled once per variant, how to test code that must *not* compile, how to find out what a passing suite does not see, and how to test with inputs nobody wrote by hand. Wants #2 for the per-variant argument, #6 §4 for what the compile-failure probes are probing, and #7 lightly for the generated tests.
 4. **[`dependencies-guide.md`](dependencies-guide.md)** — *self-contained after #1.* Where `doctest::doctest` comes from: installed packages, fetched ones, and the imported targets both produce.
 5. **[`cross-compiling-guide.md`](cross-compiling-guide.md)** — *off to the side.* Compiling for a machine you cannot run: toolchain files, freestanding C++, and the sharp distinction between what a compile-only check proves and what it does not. Also the bridge to the C++ guides: its §5–§6 teach reading an object file with `nm` and `objdump`, which both of them use as evidence.
 6. **[`constant-initialisation-guide.md`](constant-initialisation-guide.md)** — why nothing in this library runs before `main`: `constexpr`, `consteval`, `constinit` and `inline constexpr`, what each one actually promises, and how `build_const()` makes an invalid sequence a compile error. Wants #5 §5–§6.
@@ -24,8 +24,8 @@ Arrows mean "assumes". There is one root; the build guides hang off it, and the 
 
 ```
                                     ┌─▶ build-variants ──▶ testing
-cmake-usage-requirements ───────────┤     one library,       doctest + CTest, the five-times
-  targets, PUBLIC/PRIVATE,          │     five builds        cost, and tests that must not compile
+cmake-usage-requirements ───────────┤     one library,       doctest + CTest, the three-times
+  targets, PUBLIC/PRIVATE,          │     three builds       cost, and tests that must not compile
   the invisible mismatch            │
                                     ├─▶ dependencies
                                     │     find_package, FetchContent
@@ -51,7 +51,7 @@ cmake-usage-requirements ───────────┤     one library,  
 - **Here for the C++?** #6 to #9 need none of the CMake guides. Skim §5–§6 of #5 for `nm` and `objdump`, then read #6 or #7; #8 and #9 want only #7.
 - **Wondering what `constinit` does that `constexpr` does not?** #6 §5, and its Exercise 3.
 - **Fades snap off at the bottom, or dimming changes the color?** #9 §2–§5, and its Exercises 2 and 6.
-- **Wondering why `ctest` prints five results for every test case?** #3 §3–§4, and nothing else.
+- **Wondering why `ctest` prints three results for every test case?** #3 §3–§4, and nothing else.
 - **Timing something with `millis()` or `k_uptime_get_32()`?** #8 §2–§3 is the whole of what you need, and its Exercise 2 takes two minutes.
 - **A test passes here and crashes elsewhere?** #3 §8, and its Exercise 9.
 - **A function with too many inputs to test by example?** #3 §9, and its Exercises 10–12.
@@ -64,7 +64,7 @@ Rows are in the reading order above, so the column to scan for "can I start here
 | # | Guide | Answers | Assumes you know | Reference half |
 | - | ----- | ------- | ---------------- | -------------- |
 | 1 | [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) | What does `PUBLIC` mean, if not access control? | What a compiler and linker do | *(the root `CMakeLists.txt` and `cmake/stripseq_variant.cmake`)* |
-| 2 | [`build-variants-guide.md`](build-variants-guide.md) | Why does one library need five builds? | #1 | *(`include/stripseq/config.h`)* |
+| 2 | [`build-variants-guide.md`](build-variants-guide.md) | Why does one library need three builds? | #1 | *(`include/stripseq/config.h`)* |
 | 3 | [`testing-guide.md`](testing-guide.md) | How does one binary become a result for every case — and how do you test what must not compile? | #2, for §5; #6 §4, for §7; #8, lightly, for §8; #7, lightly, for §9 | *(`tests/cookbook.cpp` and `cmake/stripseq_compile_fail.cmake`)* |
 | 4 | [`dependencies-guide.md`](dependencies-guide.md) | Where does someone else's library come from? | #1 | *(the `STRIPSEQ_BUILD_TESTS` block in the root `CMakeLists.txt`)* |
 | 5 | [`cross-compiling-guide.md`](cross-compiling-guide.md) | What does compiling for a machine you cannot run actually prove? | #1 §3–§5, lightly; roughly what a microcontroller is | *(`cmake/arm-none-eabi.cmake` and `scripts/cross-check.sh`)* |

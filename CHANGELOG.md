@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Breaking
+
+- **Gamma correction is always on**, and `STRIPSEQ_GAMMA` and `CONFIG_STRIPSEQ_GAMMA` are removed. Delete the setting from your build. If you had turned gamma off, linear output is no longer available: every color passes through the table on its way to the buffer.
+
 ### Added
 
 - `samples/flame`, a whole fire drawn from each pixel's height and the time alone. It was one of the showcase's animations.

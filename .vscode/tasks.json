@@ -97,7 +97,7 @@
     },
     {
       // CLAUDE.md's "every change ends green", as one task: both compilers'
-      // five variants, the cross-check for both cores, and twister's build of
+      // three variants, the cross-check for both cores, and twister's build of
       // every sample, as each sample.yaml lists it.
       "label": "everything green",
       "dependsOrder": "sequence",

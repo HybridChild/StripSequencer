@@ -1,6 +1,6 @@
 # footprint
 
-What the library costs on a bare-metal Cortex-M: the size of each of its objects on the target, and the flash and RAM it adds to an application, in each of the four configurations that change compiled code (`STRIPSEQ_WHITE_CHANNEL` × `STRIPSEQ_GAMMA`), on a Cortex-M0 and a Cortex-M4.
+What the library costs on a bare-metal Cortex-M: the size of each of its objects on the target, and the flash and RAM it adds to an application, in RGB and in RGBW, on a Cortex-M0 and a Cortex-M4.
 
 ```sh
 tools/footprint/footprint.sh              # the tables, built under ./build-footprint
@@ -25,7 +25,7 @@ By symbol, from the linked image's symbol table, rather than by the object file 
 | Column | What it counts |
 | --- | --- |
 | Library code | Functions in namespace `stripseq`. |
-| Library constants | Read-only objects in namespace `stripseq`: the 256-byte gamma table when `STRIPSEQ_GAMMA=1`, and `no_sequence`, the empty sequence every `Sequencer` refers to until something is loaded, which is one full `Sequence`. |
+| Library constants | Read-only objects in namespace `stripseq`: the 256-byte gamma table, and `no_sequence`, the empty sequence every `Sequencer` refers to until something is loaded, which is one full `Sequence`. |
 | Library RAM | Static data of the library's own. Zero: every byte of RAM the library uses is inside a `Sequence`, `Sequencer` or `Strip` the application declares. |
 | libgcc helpers | The compiler's run-time routines, for operations the core has no instruction for. None on a Cortex-M4. On a Cortex-M0, `__udivsi3` for 32-bit division and `__aeabi_lmul` for the builder's 64-bit duration check. |
 | memcpy, memset | From newlib-nano, emitted by the compiler for copying and clearing structures: in `Sequence::at`, the emptied slot in `Strip::remove`, the sequence the builder copies out. |

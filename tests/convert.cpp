@@ -24,11 +24,7 @@ constexpr int bytes = STRIPSEQ_WHITE_CHANNEL ? 4 : 3;
 
 /* What one channel's top byte should leave the library as. */
 uint8_t expected(uint32_t top) {
-#if STRIPSEQ_GAMMA
     return static_cast<uint8_t>(std::lround(255.0 * std::pow(top / 255.0, 2.5)));
-#else
-    return static_cast<uint8_t>(top);
-#endif
 }
 
 Color gray(uint16_t v) {
@@ -69,15 +65,13 @@ TEST_CASE("to_bytes at brightness 0 is black whatever the color") {
 TEST_CASE("to_bytes applies brightness before gamma") {
     /* Full scale at brightness 128 is 65535 * 129 >> 16, top byte 128, and
      * then gamma. The shortcut that scales the encoded byte would give
-     * 255 * 128 / 255 = 128 instead, which differs whenever gamma is on. */
+     * 255 * 128 / 255 = 128 instead. */
     uint8_t out[bytes];
     to_bytes(gray(65535), 128, out);
     for (uint8_t byte : out) {
         CHECK(byte == expected(128));
     }
-#if STRIPSEQ_GAMMA
     CHECK(expected(128) != 128);
-#endif
 
     /* Every brightness scales a full-scale channel to its own level before it
      * is encoded. */

@@ -14,8 +14,6 @@ namespace stripseq {
 
 namespace {
 
-#if STRIPSEQ_GAMMA
-
 /* Gamma 2.5: out = round(255 * (in / 255)^2.5), for each of the 256 values the
  * top byte of a channel can take.
  *
@@ -52,26 +50,14 @@ constexpr GammaTable gamma = make_gamma_table();
 static_assert(gamma.entry[0] == 0 && gamma.entry[255] == 255,
               "Gamma must keep black black and full scale full.");
 
-#endif
-
-/* The emitted level for a top byte, gamma-encoded when the build asks for
- * it. */
-uint8_t encode(uint8_t top) {
-#if STRIPSEQ_GAMMA
-    return gamma.entry[top];
-#else
-    return top;
-#endif
-}
-
-/* The top byte of channel * brightness / 255, as a multiply and a shift:
- * scaling by brightness + 1 makes the divisor 2^16, which drops the eight bits
- * that kept blending accurate along with the division. The wire carries eight,
- * so they are spent by design. 255 maps every channel to its own top byte, 0
- * to black, and in between it is never more than one level from the division.
- * The product stays under 2^24. */
+/* The emitted level for the top byte of channel * brightness / 255, scaled as
+ * a multiply and a shift: brightness + 1 makes the divisor 2^16, which drops
+ * the eight bits that kept blending accurate along with the division. The wire
+ * carries eight, so they are spent by design. 255 maps every channel to its
+ * own top byte, 0 to black, and in between it is never more than one level
+ * from the division. The product stays under 2^24, so the index under 256. */
 uint8_t convert(uint16_t channel, uint8_t brightness) {
-    return encode(static_cast<uint8_t>((uint32_t{channel} * (brightness + 1u)) >> 16));
+    return gamma.entry[(uint32_t{channel} * (brightness + 1u)) >> 16];
 }
 
 }  // namespace

@@ -179,10 +179,9 @@ int main() {
     const uint32_t mhz = static_cast<uint32_t>(timing_freq_get_mhz());
     const uint32_t overhead = overhead_cycles();
 
-    printk("frame_cost: %u pixels, %s, gamma %s, %u steps max, %u MHz\n",
+    printk("frame_cost: %u pixels, %s, %u steps max, %u MHz\n",
            static_cast<unsigned>(kPixels), STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB",
-           STRIPSEQ_GAMMA ? "on" : "off", static_cast<unsigned>(STRIPSEQ_MAX_STEPS),
-           static_cast<unsigned>(mhz));
+           static_cast<unsigned>(STRIPSEQ_MAX_STEPS), static_cast<unsigned>(mhz));
     printk("| Scenario | First call | Warm, least | Warm, most | Per pixel | Warm, us |\n");
     printk("| --- | --: | --: | --: | --: | --: |\n");
 

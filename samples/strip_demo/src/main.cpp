@@ -224,9 +224,8 @@ int main() {
     gpio_add_callback(button.port, &button_cb);
 
     strip.set_brightness(kBrightness);
-    printk("strip_demo: %u pixels, %s, gamma %s. The user button advances.\n",
-           static_cast<unsigned>(kPixels), STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB",
-           STRIPSEQ_GAMMA ? "on" : "off");
+    printk("strip_demo: %u pixels, %s. The user button advances.\n",
+           static_cast<unsigned>(kPixels), STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB");
     enter_stage(0);
     return 0;
 }

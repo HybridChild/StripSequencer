@@ -4,11 +4,10 @@
 #   stripseq_add_variant(rgbw   STRIPSEQ_WHITE_CHANNEL=1)
 #   stripseq_add_variant(tight  STRIPSEQ_MAX_STEPS=6 STRIPSEQ_MAX_SEGMENTS=2)
 #
-# STRIPSEQ_WHITE_CHANNEL and STRIPSEQ_GAMMA change compiled behaviour rather
-# than just a constant -- the first changes sizeof(Color), sizeof(Step) and
-# Strip::bytes_per_pixel, the second changes the output conversion and whether a
-# table is linked -- so no single compiled artifact represents both settings and
-# the whole library is built once per combination.
+# STRIPSEQ_WHITE_CHANNEL changes compiled behaviour rather than just a constant
+# -- sizeof(Color), sizeof(Step) and Strip::bytes_per_pixel all follow it -- so
+# no single compiled artifact represents both settings and the whole library is
+# built once for each.
 
 # One translation unit per public header, holding that header's #include and
 # nothing else, compiled in every variant by stripseq_add_variant() below. The

@@ -1,4 +1,4 @@
-# The four build-time knobs of include/stripseq/config.h, as Kconfig. The
+# The three build-time knobs of include/stripseq/config.h, as Kconfig. The
 # defaults here are config.h's own, so a Zephyr build with nothing set compiles
 # the same library as a host build with nothing set.
 
@@ -41,13 +41,5 @@ config STRIPSEQ_WHITE_CHANNEL
 	  latter. An RGBW strip under Zephyr is driven through
 	  led_strip_update_channels(): led_strip_update_rgb() has no fourth
 	  channel and the ws2812 drivers send zero for white.
-
-config STRIPSEQ_GAMMA
-	bool "Gamma correction"
-	default y
-	help
-	  Applies a 256-entry gamma table during the 16-to-8-bit output
-	  conversion. Off, the conversion is linear and the table is not
-	  linked.
 
 endif # STRIPSEQ

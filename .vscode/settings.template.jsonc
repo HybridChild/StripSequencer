@@ -13,8 +13,8 @@
   // includes resolve. A glob rather than the SDK's path, so it survives an SDK
   // upgrade and another home directory.
   //
-  // The host tree, first in the merge, compiles each source in src/ six times:
-  // the canonical library and the five variants. clangd takes the first entry
+  // The host tree, first in the merge, compiles each source in src/ four times:
+  // the canonical library and the three variants. clangd takes the first entry
   // for a file, which is the canonical stripseq with no definitions, so src/ --
   // and the headers, which clangd analyses through a source that includes them
   // -- are seen under config.h's declared defaults: white channel off, not the
