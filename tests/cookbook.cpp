@@ -515,7 +515,7 @@ static void start_converging() {
     seq.play(now());
 }
 
-TEST_CASE("Two halves, converging: both patterns move one pixel toward the centre every 20 ms") {
+TEST_CASE("Two halves, converging: a reflection, moving one pixel toward the centre every 20 ms") {
     begin();
     start_converging();
     recipe_two_halves_converging();
@@ -528,8 +528,8 @@ TEST_CASE("Two halves, converging: both patterns move one pixel toward the centr
         CAPTURE(t);
         for (uint16_t k = 0; k < 14; ++k)
             REQUIRE(same_pixel(buffer, k + 1, before, k));
-        for (uint16_t j = 0; j < 14; ++j)
-            REQUIRE(same_pixel(buffer, 15 + j, before, 16 + j));
+        for (uint16_t i = 0; i < 15; ++i)
+            REQUIRE(same_pixel(buffer, i, buffer, kPixels - 1 - i));
     }
 }
 
@@ -760,7 +760,7 @@ constexpr uint32_t kGolden[] = {
     0x36B89F90u,  /* Wipe */
     0x485069ECu,  /* Progress bar */
     0x2BE780C7u,  /* Two halves, different */
-    0x7953B45Au,  /* Two halves, converging */
+    0xCE36F069u,  /* Two halves, converging */
     0x49A0F6BFu,  /* Twinkle */
     0xF6536567u,  /* Alert over a background */
 };
@@ -774,7 +774,7 @@ constexpr uint32_t kGolden[] = {
     0xE4FFEE26u,  /* Wipe */
     0x9F3FF124u,  /* Progress bar */
     0xEFD09AE5u,  /* Two halves, different */
-    0x7ACADF9Cu,  /* Two halves, converging */
+    0x0EDAA2A5u,  /* Two halves, converging */
     0x9BFC22C7u,  /* Twinkle */
     0xF2C98435u,  /* Alert over a background */
 };

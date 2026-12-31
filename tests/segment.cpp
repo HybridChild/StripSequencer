@@ -264,21 +264,46 @@ TEST_CASE("set_pixel_delay is set_pixel_delay_q8 in units of 256") {
     }
 }
 
-TEST_CASE("the default stagger floors, so a negative delay has no seam at 0") {
-    /* A delay of -0.5 ms a pixel: pixel i looks 0.5 i ms ahead, floored, so
-     * pixels 0 and 1 look at 0 and 1 ms ahead -- not both at 0, which is what
-     * truncation toward zero would give. */
-    constexpr auto red_then_blue =
-        SequenceBuilder<2>{}.hold(colors::red, 1).hold(colors::blue, 999).build_const();
-    Sequencer seq;
-    seq.load(red_then_blue);
-    seq.seek(0);
-    Segment s(0, kPixels, seq);
-    REQUIRE(s.set_pixel_delay_q8(-128));
-    uint8_t buffer[kBytes];
-    render_alone(s, buffer, 0);
-    CHECK(shows(buffer, 0, colors::red));
-    CHECK(shows(buffer, 1, colors::blue));
+TEST_CASE("a negative delay is the mirror image of the positive one, in every frame") {
+    /* Half a millisecond and 33.33 are where the shift drops a fraction, which
+     * it has to do alike on both sides. The segment has pixels either side of
+     * it, so an index counted along the strip would show. */
+    constexpr uint16_t first = 2;
+    constexpr uint16_t count = 7;
+    for (const Sequence s : {Sequence(wipe), Sequence(three_colors), Sequence(endless_777)}) {
+        for (int32_t q8 : {128, 8533, 30 * 256}) {
+            CAPTURE(s.total_duration_ms());
+            CAPTURE(q8);
+            Sequencer seq;
+            seq.load(s);
+            seq.play(0);
+
+            Segment forward(first, count, seq);
+            Segment backward(first, count, seq);
+            REQUIRE(forward.set_pixel_delay_q8(q8));
+            REQUIRE(backward.set_pixel_delay_q8(-q8));
+            uint8_t a[kBytes];
+            uint8_t b[kBytes];
+            Strip strip_a(a);
+            Strip strip_b(b);
+            REQUIRE(strip_a.add(forward));
+            REQUIRE(strip_b.add(backward));
+
+            /* Long enough for the longest to land: 1000 ms, and six times 34. */
+            for (int64_t t = 0; t <= 1204; ++t) {
+                CAPTURE(t);
+                REQUIRE(strip_a.render(t) == strip_b.render(t));
+                REQUIRE(strip_a.finished(seq, t) == strip_b.finished(seq, t));
+                for (uint16_t i = 0; i < count; ++i) {
+                    CAPTURE(i);
+                    REQUIRE(same_bytes(a + (first + i) * Strip::bytes_per_pixel,
+                                       b + (first + count - 1 - i) * Strip::bytes_per_pixel,
+                                       Strip::bytes_per_pixel));
+                }
+            }
+            CHECK(strip_b.finished(seq, 1204) == (s.total_duration_ms() != hold_forever));
+        }
+    }
 }
 
 TEST_CASE("removing an OffsetFn restores the default and keeps the delay") {
@@ -329,8 +354,9 @@ TEST_CASE("the largest stagger at either end of the sequencer's range is exact")
                 CHECK(render_alone(seg, buffer, 777) == hold_forever);
                 for (uint16_t i = 0; i < kPixels; ++i) {
                     CAPTURE(i);
-                    const int64_t offset = (int64_t{i} * q8) >> 8;
-                    CHECK(shows(buffer, i, shown_at(s, int64_t{sought} - offset)));
+                    const int64_t lag = q8 < 0 ? (int64_t{kPixels - 1 - i} * -q8) >> 8
+                                               : (int64_t{i} * q8) >> 8;
+                    CHECK(shows(buffer, i, shown_at(s, int64_t{sought} - lag)));
                 }
             }
         }
@@ -382,27 +408,31 @@ TEST_CASE("a ColorFn is asked about each pixel's own playhead, index and count")
     Sequencer seq;
     seq.load(endless_777);
     seq.play(0);
-    Segment s(first, count, seq);
-    REQUIRE(s.set_pixel_delay(30));
-    s.set_color_fn(recorded);
-
-    for (Call& c : calls)
-        c = {};
-    uint8_t buffer[kBytes];
-    CHECK(render_alone(s, buffer, 1000) == 0);
-
     const int32_t playhead = seq.playhead(1000);
-    for (uint16_t i = 0; i < kPixels; ++i) {
-        CAPTURE(i);
-        if (i < count) {
-            REQUIRE(calls[i].seen);
-            CHECK(calls[i].playhead_ms == playhead - 30 * i);
-            CHECK(calls[i].count == count);
-        } else {
-            CHECK_FALSE(calls[i].seen);
+
+    for (int32_t delay : {30, -30}) {
+        CAPTURE(delay);
+        Segment s(first, count, seq);
+        REQUIRE(s.set_pixel_delay(delay));
+        s.set_color_fn(recorded);
+
+        for (Call& c : calls)
+            c = {};
+        uint8_t buffer[kBytes];
+        CHECK(render_alone(s, buffer, 1000) == 0);
+
+        for (uint16_t i = 0; i < kPixels; ++i) {
+            CAPTURE(i);
+            if (i < count) {
+                REQUIRE(calls[i].seen);
+                CHECK(calls[i].playhead_ms == playhead - 30 * (delay < 0 ? count - 1 - i : i));
+                CHECK(calls[i].count == count);
+            } else {
+                CHECK_FALSE(calls[i].seen);
+            }
+            const bool inside = i >= first && i < first + count;
+            CHECK(shows(buffer, i, inside ? colors::green : colors::black));
         }
-        const bool inside = i >= first && i < first + count;
-        CHECK(shows(buffer, i, inside ? colors::green : colors::black));
     }
 }
 
@@ -486,8 +516,8 @@ TEST_CASE("finished() comes when the last pixel lands, whichever pixel that is")
     }
     SUBCASE("a negative delay: pixel 0 lands last") {
         REQUIRE(s.set_pixel_delay(-30));
-        CHECK_FALSE(finished_alone(s, seq, 199));
-        CHECK(finished_alone(s, seq, 200));
+        CHECK_FALSE(finished_alone(s, seq, 200 + 9 * 30 - 1));
+        CHECK(finished_alone(s, seq, 200 + 9 * 30));
     }
     SUBCASE("the mirror's OffsetFn: its farthest pixel, index 0, lands last") {
         REQUIRE(s.set_pixel_delay(30));

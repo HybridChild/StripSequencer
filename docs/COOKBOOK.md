@@ -305,7 +305,7 @@ strip.add(Segment(0,  15, seq_a));
 strip.add(Segment(15, 15, seq_b));
 ```
 
-**Two halves, converging** — two segments, one sequencer, opposite delays, so both halves flow toward the centre.
+**Two halves, converging** — two segments, one sequencer, opposite delays, so both halves flow toward the centre and mirror each other.
 
 ```cpp
 Segment left(0, 15, seq);
@@ -315,8 +315,6 @@ right.set_pixel_delay(-20);
 strip.add(left);
 strip.add(right);
 ```
-
-Here the two pixels k from the centre are 14 × 20 = 280 ms apart, which is why [the picture is not a reflection](DESIGN.md#cookbook). A mirror is an `OffsetFn` on the right half returning `((count - 1 - index) * delay_q8) >> 8`, with both halves set to a delay of 20.
 
 **Twinkle** — every pixel flashing at its own moment, through a replaced step 1.
 

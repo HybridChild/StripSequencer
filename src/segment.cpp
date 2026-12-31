@@ -17,11 +17,11 @@ namespace stripseq {
 
 namespace {
 
-/* The range the default step 1 can produce. The setters keep index * delay_q8
- * within +-INT32_MAX, and an arithmetic shift floors, so the default's offset
- * lands in [-2^23, 2^23 - 1]. A replacement's offset is clamped to the same
- * range, which keeps every pixel's playhead inside int32_t whatever is
- * installed; see Sequencer::playhead for the other half of that argument. */
+/* How far a replacement's offset may reach either way. The setters keep the
+ * default's product within INT32_MAX, so its offset is at most 2^23 - 1 behind
+ * and never ahead. A replacement may look ahead as far, which keeps every
+ * pixel's playhead inside int32_t whatever is installed; see
+ * Sequencer::playhead for the other half of that argument. */
 constexpr int32_t max_offset_ms = INT32_MAX >> 8;
 constexpr int32_t min_offset_ms = -INT32_MAX >> 8;
 
@@ -94,10 +94,12 @@ uint16_t Segment::visible(uint16_t pixel_count) const {
 Sample Segment::sample(int32_t playhead_ms, uint16_t index) const {
     int32_t offset_ms;
     if (where_ == nullptr) {
-        /* A shift rather than / 256: it floors in both directions, where a
-         * division truncates toward zero and puts a one-count seam at the
-         * origin of a negative delay. */
-        offset_ms = (int32_t{index} * delay_q8_) >> 8;
+        /* Under a negative delay the last pixel leads, so the steps are counted
+         * from that end, and downwards. Both factors are then negative, and the
+         * product is the one the positive delay gives the mirrored pixel. */
+        const int32_t steps = delay_q8_ < 0 ? int32_t{index} - (int32_t{count_} - 1)
+                                            : int32_t{index};
+        offset_ms = (steps * delay_q8_) >> 8;
     } else {
         offset_ms = where_(index, count_, delay_q8_);
         offset_ms = offset_ms > max_offset_ms ? max_offset_ms

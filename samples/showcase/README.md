@@ -30,8 +30,7 @@ The button advances, and the last wraps round to the first. Split animations put
 | Wipe | A sequence that runs once and stays on its landing color. Green sweeps in and runs straight into black sweeping it out, because each pixel holds green for exactly the stagger across the strip. Then the same sequence runs again from the far end, with the stagger counted backwards by a replaced step 1, and the strip rests dark for two seconds before starting over. |
 | Progress bar | A sequencer that never plays, whose playhead is the value. It fills over three seconds, rests full for two, and starts again, with the edge pixel fading in rather than stepping. |
 | Two halves | Two sequencers on two segments: breathing on the left, the rainbow on the right. |
-| Converging | One comet on both halves with opposite delays, so both flow toward the centre. Pixels the same distance from the centre are a whole half's stagger apart, so it is not a reflection. |
-| Mirrored | The same comet, with the right half's step 1 replaced by one that counts from the far end. Now it is a reflection. |
+| Converging | One comet on both halves with opposite delays, so both flow toward the centre, each half the reflection of the other. |
 | Twinkle | Step 2 replaced by a function of the pixel's playhead. Time is cut into 400 ms slots, and in each a pixel sparks once at a hashed moment, or a quarter of the time not at all, so each flashes about twice a second, more than half the strip is lit at once, and the picture never repeats. Nothing is stored: the hash of pixel and slot is the whole state. A replaced step 1 cannot do this, because every pixel would replay one loop and the strip would repeat once a loop. |
 | Alert | Five red flashes every seven seconds on the 3rd to the 6th pixel, painted over a slow blue breathe that never goes fully dark. The flashes are a second, shorter segment added on top, and the frame loop takes it away once they are done. |
 

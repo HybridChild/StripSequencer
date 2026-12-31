@@ -139,8 +139,8 @@ The library's code and constants, linked into an application that calls every pa
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB (the default) | 1772 B | 1712 B |
-| RGBW | 1796 B | 1750 B |
+| RGB (the default) | 1784 B | 1724 B |
+| RGBW | 1808 B | 1762 B |
 
 The white channel costs almost nothing in code. The constants are the 256-byte gamma table and the empty sequence every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 
@@ -167,7 +167,7 @@ That is 130 to 290 cycles a pixel for each segment covering it. At 60 frames a s
 - **[COOKBOOK.md](docs/COOKBOOK.md)** — how the pieces fit, what one frame does, how a sequencer is driven, and eleven recipes compiled verbatim by the test suite.
 - **[DESIGN.md](docs/DESIGN.md)** — why the library is shaped the way it is: the lookup-table mechanism, the supporting decisions, the non-goals.
 - **[`samples/strip_demo/`](samples/strip_demo/README.md)** — the library on real hardware under Zephyr, and a staged check of that hardware for when it disagrees with the host.
-- **[`samples/showcase/`](samples/showcase/README.md)** — a dozen animations on the same hardware, one per button press, each showing one thing the library does.
+- **[`samples/showcase/`](samples/showcase/README.md)** — eleven animations on the same hardware, one per button press, each showing one thing the library does.
 - **[`samples/flame/`](samples/flame/README.md)** — a whole fire on the same hardware, drawn from each pixel's height and the time alone, with no heat array.
 - **[CHANGELOG.md](CHANGELOG.md)** — what changed in each release, and what a new one asks of your code.
 - **[`include/stripseq/`](include/stripseq/)** — the API, with the reason for each declaration beside it.
