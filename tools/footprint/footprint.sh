@@ -7,6 +7,11 @@
 #   tools/footprint/footprint.sh              # tables, into ./build-footprint
 #   tools/footprint/footprint.sh --symbols    # and every symbol behind them
 #
+# The tables go to stdout and progress to stderr, so redirecting the output
+# writes a report, as those in reports/ are:
+#
+#   tools/footprint/footprint.sh > reports/footprint-<version>.md
+#
 # Each build links tools/footprint/app.cpp against the library with
 # --gc-sections, then reads the symbol table of the result. Attribution is by
 # symbol rather than by input file, because an inline variable such as
@@ -100,6 +105,17 @@ size_of() {
 }
 
 mkdir -p "$OUT"
+
+# The compiler decides most of the figures, so they are never shown without it.
+TOOLCHAIN="$(arm-none-eabi-g++ --version | head -n 1)"
+cat <<EOF
+# Footprint
+
+What the library costs on a bare-metal Cortex-M. [\`tools/footprint/\`](../tools/footprint/README.md) wrote this and says what each column counts.
+
+**Toolchain:** $TOOLCHAIN, at \`-Os\`
+EOF
+
 FLASH_ROWS=""
 OBJECT_ROWS=""
 
@@ -154,5 +170,5 @@ Library code and constants are flash; library RAM is static data of the library'
 
 | Core | Configuration | Library code | Library constants | Library RAM | libgcc helpers | memcpy, memset | build() at run time |
 | --- | --- | --: | --: | --: | --: | --: | --: |
-$FLASH_ROWS
+${FLASH_ROWS%$'\n'}
 EOF
