@@ -42,7 +42,6 @@ bool Strip::finished(const Sequencer& seq, int64_t now_ms) const {
 }
 
 void Strip::set_brightness(uint8_t level) { brightness_ = level; }
-uint8_t Strip::brightness() const { return brightness_; }
 
 uint32_t Strip::render(int64_t now_ms) {
     /* A loop rather than memset, which would need <cstring>: not a freestanding

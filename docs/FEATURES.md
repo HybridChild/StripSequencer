@@ -78,7 +78,7 @@ A fade of 0 ms has nothing to fade over, and the builder rejects it.
 
 ### Endless or repeated
 
-A sequence is endless unless told otherwise, and an endless sequence is a ring: its timeline has no start and no end, and any playhead, negative ones included, wraps into the loop. `repeat(n)` makes it finite, `n` passes long. `endless()` says the default out loud.
+A sequence is endless unless told otherwise, and an endless sequence is a ring: its timeline has no start and no end, and any playhead, negative ones included, wraps into the loop. `repeat(n)` makes it finite, `n` passes long.
 
 ```cpp
 static constexpr auto kThreeFlashes = SequenceBuilder<2>{}
@@ -135,7 +135,7 @@ Which to call depends on where the values come from: `build_const()` compiles wh
 | `NoSteps` | A sequence needs at least one step. |
 | `TooManySteps` | No more steps than the builder has room for. |
 | `ZeroDurationFade` | Only a `Step` transition may last 0 ms. |
-| `ZeroRepeatCount` | `repeat(0)` is not a way to say forever; `endless()` is. |
+| `ZeroRepeatCount` | `repeat(0)` is not a way to say forever; leaving `repeat()` out is. |
 | `LandingColorOnEndless` | An endless sequence never lands. |
 | `StartColorOnEndless` | An endless sequence's negative playheads wrap, so nothing is before it. |
 | `TooLong` | At most 2^29 ms, about 6.2 days, in total, or per loop if endless. |

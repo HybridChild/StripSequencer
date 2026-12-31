@@ -167,13 +167,13 @@ struct Model {
     Color landing_color() const { return landing_set ? landing : steps[count - 1].color; }
 };
 
-enum class Call : uint8_t { FadeTo, Hold, Repeat, Endless, StartColor, LandingColor };
+enum class Call : uint8_t { FadeTo, Hold, Repeat, StartColor, LandingColor };
 
-/* Weighted towards steps, and away from endless() and the two finite-only
- * colors, each of which on its own is enough to make a sequence invalid. */
+/* Weighted towards steps, and away from the two finite-only colors, either of
+ * which is enough to make an endless sequence invalid. */
 constexpr Call calls_drawn_from[] = {
     Call::FadeTo, Call::FadeTo, Call::FadeTo, Call::FadeTo, Call::FadeTo, Call::FadeTo,
-    Call::Hold,   Call::Hold,   Call::Hold,   Call::Repeat, Call::Repeat, Call::Endless,
+    Call::Hold,   Call::Hold,   Call::Hold,   Call::Repeat, Call::Repeat,
     Call::StartColor, Call::LandingColor,
 };
 
@@ -210,11 +210,6 @@ void draw_calls(Bytes& in, SequenceBuilder<capacity>& b, Model& m) {
             }
             break;
         }
-        case Call::Endless:
-            b.endless();
-            if (m.error == Error::None)
-                m.repeats = 0;
-            break;
         case Call::StartColor: {
             const Color c = draw_color(in);
             b.start_color(c);

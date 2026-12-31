@@ -139,8 +139,8 @@ The library's code and constants, linked into an application that calls every pa
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB (the default) | 1726 B | 1678 B |
-| RGBW | 1750 B | 1716 B |
+| RGB (the default) | 1720 B | 1672 B |
+| RGBW | 1744 B | 1710 B |
 
 The white channel costs almost nothing in code. The constants are the 256-byte gamma table and the empty sequence every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 

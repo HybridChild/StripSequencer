@@ -57,7 +57,6 @@ TEST_CASE("an empty strip renders black and holds forever") {
     for (uint8_t& b : buffer)
         b = 0xEE;
     Strip strip(buffer);
-    CHECK(strip.brightness() == 255);
     CHECK(strip.render(0) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
@@ -126,13 +125,17 @@ TEST_CASE("remove_all empties a full list and keeps the brightness") {
     strip.remove_all();
 
     CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
-    CHECK(strip.brightness() == 100);
     CHECK(strip.render(0) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
 
     strip.remove_all();   /* nothing to remove is not an error */
     CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
+
+    REQUIRE(strip.add(Segment(0, kPixels, seqs[0])));
+    strip.render(0);
+    for (uint16_t i = 0; i < kPixels; ++i)
+        CHECK(shows(buffer, i, colors::red, 100));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -264,7 +267,6 @@ TEST_CASE("brightness is applied as each pixel is converted") {
     Strip strip(buffer);
     REQUIRE(strip.add(Segment(0, kPixels, seq)));
     strip.set_brightness(128);
-    CHECK(strip.brightness() == 128);
     strip.render(0);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::red, 128));

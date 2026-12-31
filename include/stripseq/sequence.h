@@ -261,16 +261,13 @@ public:
     constexpr SequenceBuilder& hold(Color c, uint32_t ms) {   /* sugar for Transition::Step */
         return fade_to(c, ms, Transition::Step);
     }
-    constexpr SequenceBuilder& endless() {                    /* the default */
-        if (error_ == Error::None)
-            seq_.info_.repeats = 0;
-        return *this;
-    }
+    /* Plays the steps `times` times, then lands. Without it the sequence is
+     * endless. */
     constexpr SequenceBuilder& repeat(uint16_t times) {
         if (error_ != Error::None)
             return *this;
         if (times == 0)
-            error_ = Error::ZeroRepeatCount;   /* endless() is how to say "forever" */
+            error_ = Error::ZeroRepeatCount;
         else
             seq_.info_.repeats = times;
         return *this;

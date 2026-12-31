@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`spread()` is a method of the segment**, which knows its own pixel count: write `s.spread(3000)` for `s.set_pixel_delay_q8(spread(3000, kPixels))`. `set_pixel_delay_q8()` is gone, so every delay is in milliseconds, and one with a fraction is given as a total to spread.
 - **`timebase` is gone.** The playhead of a sequencer with nothing loaded now runs while it plays, where it used to stay at 0, so `seq.play(now())` is all a `ColorFn` that draws from time alone needs. Call `seq.load(no_sequence)` first if something was loaded.
 - `set_pixel_delay()` clamps a delay too large to stagger rather than refusing it, and returns nothing.
+- **`Strip::brightness()` and `SequenceBuilder::endless()` are gone.** Your code chose the brightness, so keep the number there if you need to read it back. A sequence is endless whenever `repeat()` is left out.
 
 ### Added
 

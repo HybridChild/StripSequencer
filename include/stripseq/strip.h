@@ -104,7 +104,6 @@ public:
     template <wrapping_tick T> bool finished(const Sequencer&, T) const = delete;
 
     void set_brightness(uint8_t level);   /* 0..255, applied during 8-bit conversion */
-    uint8_t brightness() const;
 
     /* Paints every segment into the buffer and returns when to come back: the
      * smallest hold across every pixel of every segment. 0 = call again at your
