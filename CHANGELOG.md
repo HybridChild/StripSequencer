@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Moving from 0.1.0
+
+Most of what changed no longer compiles, so the compiler finds the places for you. Begin with the sequences, which every program has:
+
+| In 0.1.0 | Now |
+| --- | --- |
+| `constexpr Sequence kBlink = SequenceBuilder{}` … | `constexpr auto kBlink = SequenceBuilder<2>{}` …, with the number of steps |
+| `Sequence user_pulse;` as the target of `build()` | `SequenceBuf<2> user_pulse;`, the same size as its builder |
+| `fade_to(c, ms, Transition::Step)` | `hold(c, ms)` |
+| `.endless()` | Leave it out |
+| `s.set_pixel_delay_q8(spread(3000, kPixels))` | `s.spread(3000)` |
+| `s.set_offset_fn(mirrored)` | A negative `pixel_delay` |
+| `seq.load(timebase); seq.play(now);` | `seq.play(now);` |
+| `strip.clear()` | `strip.remove_all()` |
+| `strip.drop_finished(now)` | `if (strip.finished(seq, now)) strip.remove(seq);` for each overlay |
+| `strip.segment(0) = Segment(0, 15, seq)` | `strip.remove(seq)`, then `strip.add(Segment(0, 15, seq))`, which puts it on top |
+| `Color{r, g, b}` | `Color::rgb(r, g, b)` |
+| `CONFIG_STRIPSEQ_MAX_STEPS`, `CONFIG_STRIPSEQ_GAMMA` | Delete the line |
+
+These still compile and do something else, so look for them yourself:
+
+- **A negative `pixel_delay`** on a finite sequence, such as a wipe, now starts at the far end and runs its full length.
+- **`Strip::add()`** returns `true` for a segment that runs past the end of the strip, and clips it. Only a full list returns `false`.
+- **`STRIPSEQ_GAMMA=0`** in a CMake build has no effect. Colors chosen for linear output come out darker.
+- **A `ColorFn` on a sequencer with nothing loaded** gets a playhead that runs while the sequencer plays, where it used to get 0.
+
 ### Breaking
 
 - **Gamma correction is always applied**, and is no longer a build option. Linear output is a [non-goal](docs/DESIGN.md#non-goals).
