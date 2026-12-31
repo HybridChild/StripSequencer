@@ -168,7 +168,7 @@ TEST_CASE("load refers to the sequence, so a rebuild into it shows at once") {
 /* play, pause and seek                                                      */
 /* ------------------------------------------------------------------------ */
 
-TEST_CASE("the cookbook's worked example, call by call") {
+TEST_CASE("the worked example in FEATURES.md, call by call") {
     Sequencer seq;
     seq.load(finite_long);                CHECK(seq.playhead(1000) == 0);
     seq.play(1000);                         CHECK(seq.playhead(1300) == 300);
@@ -321,7 +321,7 @@ TEST_CASE("a negative playhead plays toward 0") {
 /* The narrowing                                                             */
 /* ------------------------------------------------------------------------ */
 
-TEST_CASE("the cookbook's endless example") {
+TEST_CASE("an endless playhead reads as the position within the loop") {
     const auto red_black = built(SequenceBuilder<2>{}.hold(colors::red, 250).hold(colors::black, 250));
     Sequencer seq;
     seq.load(red_black);

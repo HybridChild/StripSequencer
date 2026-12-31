@@ -9,7 +9,7 @@
 using namespace stripseq;
 
 /* Giving each pixel an offset of its own into one looping sequence, as the
- * cookbook's Twinkle does, scatters the flashes but repeats the whole strip
+ * Twinkle in FEATURES.md does, scatters the flashes but repeats the whole strip
  * once a loop. This one chooses afresh every slot. Time is cut into kSlotMs
  * slots; in each, a pixel sparks once at a moment hashed from the pixel and the
  * slot, or a quarter of the time not at all. Nothing is stored, so the same

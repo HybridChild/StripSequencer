@@ -100,7 +100,7 @@ Which channel does which changes at each corner, so the hue splits into a **sext
 
 Two details are worth knowing because they look like bugs and are not:
 
-- **Only two corners can be hit exactly.** A corner is at a multiple of 65536 / 6, which is not a whole number. Hue 0 is pure red and hue 0x8000 is pure cyan; the other four fall between two hues, so 0x2AAA, the cookbook's yellow, comes out with green at 65532 instead of 65535 — the same top byte, so the same color on the wire.
+- **Only two corners can be hit exactly.** A corner is at a multiple of 65536 / 6, which is not a whole number. Hue 0 is pure red and hue 0x8000 is pure cyan; the other four fall between two hues, so 0x2AAA, the yellow in FEATURES.md's rainbow, comes out with green at 65532 instead of 65535 — the same top byte, so the same color on the wire.
 - **`hue · 6` is always even**, so the position stops at 65534 and an edge ends a step short of where the next begins. Combined with each hue step moving the position by 6, no channel moves by more than 7 per hue anywhere around the wheel, corners and the wrap from 65535 back to 0 included.
 
 That bound is the test. A one-off at a corner is invisible in a still gradient and obvious as a flicker in a rotating rainbow, so `tests/color.cpp` walks all 65,536 hues and checks the largest jump, rather than checking a few colors it thought to pick (§9, Exercise 4).

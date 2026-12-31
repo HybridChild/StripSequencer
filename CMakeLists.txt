@@ -102,11 +102,11 @@ if(STRIPSEQ_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/tests/sequencer.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/segment.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/strip.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/tests/cookbook.cpp)
+        ${CMAKE_CURRENT_LIST_DIR}/tests/docs.cpp)
 
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_variant.cmake)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_compile_fail.cmake)
-    include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_cookbook_check.cmake)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_docs.cmake)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_spdx_check.cmake)
 
     # The tests that must fail to build, run here at configure time; see the
@@ -116,9 +116,8 @@ if(STRIPSEQ_BUILD_TESTS)
     stripseq_check_misuse()
     stripseq_check_settings()
 
-    # That the cookbook in docs/COOKBOOK.md and the one the tests compile are
-    # the same text; see the file for how it compares them.
-    stripseq_add_cookbook_check()
+    # The C++ of the two documents, for tests/docs.cpp to include.
+    stripseq_compile_docs(tests/docs.cpp README.md docs/FEATURES.md)
 
     # That every library and sample source carries its copyright and licence
     # header; see the file for why those and no others.
@@ -130,9 +129,9 @@ if(STRIPSEQ_BUILD_TESTS)
     # only its deviations, for the same reason. The third is `tight`: the
     # segment capacity is a plain constant and does not need a variant for every
     # combination, but one cheap variant catches anything that quietly assumes
-    # 4, such as a test with a hardcoded segment count. Its value is the most
-    # the cookbook needs, the overlay's two segments, so the recipes run there
-    # exactly at capacity rather than not at all.
+    # 4, such as a test with a hardcoded segment count. Its value is the most a
+    # recipe in FEATURES.md needs, an alert over a background, so the recipes run
+    # there exactly at capacity rather than not at all.
     stripseq_add_variant(default)
     stripseq_add_variant(rgbw   STRIPSEQ_WHITE_CHANNEL=1)
     stripseq_add_variant(tight  STRIPSEQ_MAX_SEGMENTS=2)

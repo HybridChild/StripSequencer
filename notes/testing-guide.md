@@ -591,7 +591,7 @@ A test framework and a test runner solve different problems, and the seam betwee
 - **`tests/layout.cpp`** — cases that check the build system rather than the code: that each variant's definitions reached the tests, that a knob a variant leaves unset has `config.h`'s documented default, and that a strip can be declared `constinit`.
 - **`cmake/stripseq_compile_fail.cmake` and `tests/compile_fail/build_const.cpp`** — §7 in full: one function that compiles a probe, and the list of what each probe must say.
 - **[`constant-initialisation-guide.md`](constant-initialisation-guide.md) §4** — what the probes are testing: how `build_const()` turns an invalid sequence into a compile error that names it.
-- **`tests/cookbook.cpp`** — where the suite becomes an acceptance test: the eleven cookbook recipes, each with property assertions and a golden-frame hash.
+- **`tests/docs.cpp`** — where the suite becomes an acceptance test: the code of the README and FEATURES.md, taken from the documents when the tests are built, with property assertions and a golden-frame hash for each recipe.
 - **`tests/fuzz.cpp`** — §9 in full: the generator, the model, every property, and the seeded loop that drives them.
 - **[`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §8** — the other way past examples, when the inputs are few enough to try every one.
 - **[`wrapping-clocks-guide.md`](wrapping-clocks-guide.md)** — the code §8's mutants were planted in: what the narrowing and each guard in `Sequencer` are for, and the exercises that break them one at a time.

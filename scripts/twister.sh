@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Build every sample on every board its sample.yaml names, in every scenario it
-# lists, with Zephyr's twister, against the shared Zephyr workspace
-# (~/zephyr-workspace). This is the samples' half of "every change ends green",
-# and CI runs it as it stands.
+# lists, and the code of docs/FEATURES.md, with Zephyr's twister, against the
+# shared Zephyr workspace (~/zephyr-workspace). This is Zephyr's half of "every
+# change ends green", and CI runs it as it stands.
 #
 #   scripts/twister.sh                   # the whole matrix, into ./build-twister
 #   scripts/twister.sh -p nucleo_u083rc  # anything else goes to twister
 #
-# -G builds each scenario on its integration_platforms, which the sample.yaml
-# files set to the boards they allow: without it twister picks Zephyr's default
+# -G builds each scenario on its integration_platforms, which the yaml files
+# set to the boards they allow: without it twister picks Zephyr's default
 # platforms, and filters them all away. Twister makes warnings errors unless
 # told otherwise, which is what a green build here means.
 #
@@ -32,4 +32,4 @@ export ZEPHYR_BASE="$WORKSPACE/zephyr"
 
 # west finds its workspace from the current directory.
 cd "$WORKSPACE"
-exec west twister -T "$REPO/samples" -G -b -O "$REPO/build-twister" --inline-logs "$@"
+exec west twister -T "$REPO/samples" -T "$REPO/tests/docs_on_zephyr" -G -b -O "$REPO/build-twister" --inline-logs "$@"

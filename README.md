@@ -64,7 +64,7 @@ CONFIG_STD_CPP20=y
 CONFIG_STRIPSEQ=y
 ```
 
-Zephyr's default minimal C++ library is enough: the core includes only `<cstdint>` and `<cstddef>`. The module also carries `<stripseq/zephyr/led_strip.h>`, which needs `CONFIG_LED_STRIP=y` and hands a rendered frame to a `led_strip` driver in the order its devicetree `color-mapping` names; the [cookbook](docs/COOKBOOK.md#on-zephyr) shows the frame loop around it.
+Zephyr's default minimal C++ library is enough: the core includes only `<cstdint>` and `<cstddef>`. The module also carries `<stripseq/zephyr/led_strip.h>`, which needs `CONFIG_LED_STRIP=y` and hands a rendered frame to a `led_strip` driver in the order its devicetree `color-mapping` names; [FEATURES.md](docs/FEATURES.md#on-zephyr) shows the frame loop around it.
 
 ### Blink
 
@@ -102,7 +102,7 @@ int main() {
 
 The hold `render()` returns assumes nothing else changes in the meantime. After a control call such as `play()` or `add()`, render again rather than waiting out the hold, so a loop that sleeps on it needs a way to be woken.
 
-Give the segment a `pixel_delay` and the same sequence travels down the strip instead of flashing all at once. The [cookbook](docs/COOKBOOK.md#the-recipes) has ten more recipes, and the Zephyr frame loop, with `k_work_reschedule()` in place of the sleep, is [at the end of it](docs/COOKBOOK.md#on-zephyr).
+Give the segment a `pixel_delay` and the same sequence travels down the strip instead of flashing all at once. [FEATURES.md](docs/FEATURES.md#recipes) has recipes for this and the other common effects, and [the frame loop for Zephyr](docs/FEATURES.md#on-zephyr), with `k_work_reschedule()` in place of the sleep.
 
 ## Configuration
 
@@ -163,8 +163,7 @@ That is 130 to 290 cycles a pixel for each segment covering it. At 60 frames a s
 
 ## Documentation
 
-- **[FEATURES.md](docs/FEATURES.md)** — every feature, with examples.
-- **[COOKBOOK.md](docs/COOKBOOK.md)** — how the pieces fit, what one frame does, how a sequencer is driven, and eleven recipes compiled verbatim by the test suite.
+- **[FEATURES.md](docs/FEATURES.md)** — every feature, with examples, and recipes for the common effects. The test suite compiles and runs its code.
 - **[DESIGN.md](docs/DESIGN.md)** — why the library is shaped the way it is: the lookup-table mechanism, the supporting decisions, the non-goals.
 - **[`samples/strip_demo/`](samples/strip_demo/README.md)** — the library on real hardware under Zephyr, and a staged check of that hardware for when it disagrees with the host.
 - **[`samples/showcase/`](samples/showcase/README.md)** — eleven animations on the same hardware, one per button press, each showing one thing the library does.

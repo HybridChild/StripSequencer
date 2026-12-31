@@ -11,14 +11,14 @@
 # wholesale into someone's own board. The rest -- tests, build files,
 # scripts, CI -- only ever travels with the repository, and LICENSE beside it.
 #
-# The file has two halves, as stripseq_cookbook_check.cmake does. Included from
+# The file has two halves, as stripseq_docs.cmake does. Included from
 # CMakeLists.txt, it defines stripseq_add_spdx_check(), which registers the
 # CTest entries. Run in script mode, it is the check itself:
 #
 #   cmake -DROOT=. -P cmake/stripseq_spdx_check.cmake
 
 if(CMAKE_SCRIPT_MODE_FILE)
-    # As in the cookbook check: a script run with -P inherits no policies.
+    # As in stripseq_docs.cmake: a script run with -P inherits no policies.
     cmake_minimum_required(VERSION 3.21)
 
     if(NOT DEFINED ROOT)

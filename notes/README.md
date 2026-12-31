@@ -65,7 +65,7 @@ Rows are in the reading order above, so the column to scan for "can I start here
 | - | ----- | ------- | ---------------- | -------------- |
 | 1 | [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) | What does `PUBLIC` mean, if not access control? | What a compiler and linker do | *(the root `CMakeLists.txt` and `cmake/stripseq_variant.cmake`)* |
 | 2 | [`build-variants-guide.md`](build-variants-guide.md) | Why does one library need three builds? | #1 | *(`include/stripseq/config.h`)* |
-| 3 | [`testing-guide.md`](testing-guide.md) | How does one binary become a result for every case — and how do you test what must not compile? | #2, for §5; #6 §4, for §7; #8, lightly, for §8; #7, lightly, for §9 | *(`tests/cookbook.cpp` and `cmake/stripseq_compile_fail.cmake`)* |
+| 3 | [`testing-guide.md`](testing-guide.md) | How does one binary become a result for every case — and how do you test what must not compile? | #2, for §5; #6 §4, for §7; #8, lightly, for §8; #7, lightly, for §9 | *(`tests/docs.cpp` and `cmake/stripseq_compile_fail.cmake`)* |
 | 4 | [`dependencies-guide.md`](dependencies-guide.md) | Where does someone else's library come from? | #1 | *(the `STRIPSEQ_BUILD_TESTS` block in the root `CMakeLists.txt`)* |
 | 5 | [`cross-compiling-guide.md`](cross-compiling-guide.md) | What does compiling for a machine you cannot run actually prove? | #1 §3–§5, lightly; roughly what a microcontroller is | *(`cmake/arm-none-eabi.cmake` and `scripts/cross-check.sh`)* |
 | 6 | [`constant-initialisation-guide.md`](constant-initialisation-guide.md) | Why does nothing here run before `main`, and which keyword decides that? | #5 §5–§6; C++ classes and functions | *(`SequenceBuilder::build_const()` in `include/stripseq/sequence.h`)* |

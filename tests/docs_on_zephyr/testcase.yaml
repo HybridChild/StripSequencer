@@ -1,0 +1,13 @@
+# Whether the code in docs/FEATURES.md compiles in a Zephyr application, the
+# section "On Zephyr" included. scripts/twister.sh builds it beside the samples.
+#
+# Build only: what the recipes draw is checked on the host, by tests/docs.cpp.
+# One board is enough, since the code names none.
+tests:
+  stripseq.docs_on_zephyr:
+    build_only: true
+    tags: stripseq
+    platform_allow:
+      - nucleo_h753zi
+    integration_platforms:
+      - nucleo_h753zi

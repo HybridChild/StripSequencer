@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The cookbook is part of [FEATURES.md](docs/FEATURES.md), with new recipes for a solid color, for fading to a new color and for a single LED.
 - The samples build against Zephyr v4.5.0.
 
 ## [0.1.0] - 2026-10-18
