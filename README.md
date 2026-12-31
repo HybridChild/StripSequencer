@@ -22,7 +22,7 @@ It is a standalone CMake library with no knowledge of any operating system, and 
 - **Drift-free.** Colors are looked up at the real current time, so a late frame shows where the animation is now rather than where it was meant to be: delays never accumulate, and animations started together stay together.
 - **Exact sleep hints.** `render()` returns how long until any pixel changes: come back at frame rate, after exactly *n* ms, or never. A strip holding a steady color sleeps for the whole hold.
 - **Overlapping segments.** Paint a background across the whole strip and an alert over it; remove the alert and the background is still running, exactly where it would have been.
-- **Two plug-in points.** Replace where a pixel looks on the timeline, what color is there, or both, and keep segments, brightness, gamma and the sleep hint working.
+- **One plug-in point.** Give a segment a function to draw with in place of its sequence, and keep the stagger, overlap, brightness, gamma and the sleep hint working.
 - **RGBW as a build option.** A fourth channel that fades and eases like the other three, and is never derived from them.
 - **Gamma and brightness** applied once, in the conversion to the 8-bit buffer.
 - **No floating point anywhere**, not even at compile time: integer math is bit-exact across compilers, and nothing pulls in soft-float on a Cortex-M0.
@@ -127,11 +127,11 @@ On a 32-bit target, at the default configuration:
 | --- | --: | --: | --- |
 | A sequence of two steps | 44 B | 56 B | Flash, when built with `build_const()` |
 | `Sequencer` | 24 B | 24 B | RAM; it refers to its sequence rather than copying it |
-| `Segment` | 20 B | 20 B | Inside the strip, `STRIPSEQ_MAX_SEGMENTS` of them |
-| `Strip` | 92 B | 92 B | RAM; its segments, and where your buffer is |
+| `Segment` | 16 B | 16 B | Inside the strip, `STRIPSEQ_MAX_SEGMENTS` of them |
+| `Strip` | 76 B | 76 B | RAM; its segments, and where your buffer is |
 | Pixel buffer | 3 B per pixel | 4 B per pixel | Yours |
 
-A sequence is stored at the size its own steps need, 12 bytes for each one or 16 in RGBW. A strip grows by 20 bytes for each slot of `STRIPSEQ_MAX_SEGMENTS`. Nothing runs before `main()`: every table and every `constexpr` sequence is constant-initialised, and a `Strip` can be `constinit` at file scope.
+A sequence is stored at the size its own steps need, 12 bytes for each one or 16 in RGBW. A strip grows by 16 bytes for each slot of `STRIPSEQ_MAX_SEGMENTS`. Nothing runs before `main()`: every table and every `constexpr` sequence is constant-initialised, and a `Strip` can be `constinit` at file scope.
 
 ### Flash
 
@@ -139,8 +139,8 @@ The library's code and constants, linked into an application that calls every pa
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB (the default) | 1784 B | 1724 B |
-| RGBW | 1808 B | 1762 B |
+| RGB (the default) | 1710 B | 1652 B |
+| RGBW | 1734 B | 1690 B |
 
 The white channel costs almost nothing in code. The constants are the 256-byte gamma table and the empty sequence every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 

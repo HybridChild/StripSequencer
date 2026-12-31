@@ -19,7 +19,7 @@ A `Strip` holds a list of segments and renders them into a pixel buffer you own,
 - [Driving a sequencer](#driving-a-sequencer)
 - [The clock](#the-clock)
 - [Segments and `pixel_delay`](#segments-and-pixel_delay)
-- [Replacing a step of the render loop](#replacing-a-step-of-the-render-loop)
+- [Drawing with a function: `ColorFn`](#drawing-with-a-function-colorfn)
 - [The strip and its segment list](#the-strip-and-its-segment-list)
 - [Rendering and the hold](#rendering-and-the-hold)
 - [Brightness and gamma](#brightness-and-gamma)
@@ -261,35 +261,15 @@ The delay is stored in 1/256 ms, so a division that does not come out even leave
 
 Both setters return `false`, and change nothing, for a delay that would put the last pixel more than about 2.3 hours from the first.
 
-## Replacing a step of the render loop
+## Drawing with a function: `ColorFn`
 
-Rendering a pixel is two steps: where on the timeline does it look, and what color is there. Either can be replaced on a segment with a plain function pointer, and the rest of the machinery — segments, overlap, brightness, gamma and the hold — keeps working. `nullptr` restores the default.
-
-### Where a pixel looks: `OffsetFn`
-
-```cpp
-using OffsetFn = int32_t (*)(uint16_t index, uint16_t count, int32_t delay_q8);
-```
-
-It returns how many milliseconds behind the sequencer's playhead pixel `index` looks, and the default is `(index * delay_q8) >> 8`. A mirror flips the index:
-
-```cpp
-static int32_t mirrored(uint16_t index, uint16_t count, int32_t delay_q8) {
-    return ((count - 1 - index) * delay_q8) >> 8;
-}
-
-s.set_offset_fn(mirrored);
-```
-
-`index` and `count` are within the segment, so a segment behaves the same wherever it sits. The function's one parameter is the segment's `pixel_delay`, which it may read however it documents: [Twinkle](COOKBOOK.md#the-recipes) reads it as the span its pseudo-random offsets scatter across.
-
-### What color is there: `ColorFn`
+A segment shows the sequence its sequencer is playing. Give it a function with `set_color_fn()` and it asks that for each pixel's color instead, while the rest of the machinery — segments, stagger, overlap, brightness, gamma and the hold — keeps working. `nullptr` goes back to the sequence.
 
 ```cpp
 using ColorFn = Sample (*)(int32_t playhead_ms, uint16_t index, uint16_t count);
 ```
 
-It receives the pixel's own playhead, after the offset, and returns a `Sample`: the color, and how long it holds. A coloured [progress bar](COOKBOOK.md#the-recipes) uses both: the playhead says how lit a pixel is, across the bar's 10 ms stagger, and the index picks its color, green at one end and red at the other:
+It receives the pixel's own playhead, after the stagger, the pixel's index within the segment and the segment's pixel count, so a segment behaves the same wherever it sits. It returns a `Sample`: the color, and how long it holds. A coloured [progress bar](COOKBOOK.md#the-recipes) uses both: the playhead says how lit a pixel is, across the bar's 10 ms stagger, and the index picks its color, green at one end and red at the other:
 
 ```cpp
 static Sample meter_scale(int32_t playhead_ms, uint16_t index, uint16_t count) {
@@ -306,7 +286,7 @@ s.set_color_fn(meter_scale);   // on the progress bar's segment
 
 The hold is a contract rather than a hint. A caller that sleeps on the answer will not render again before the smallest hold expires, so a function that changes every frame returns 0, one that holds a color for a while says how long, and one that never changes again returns `hold_forever`. Report it honestly and a segment driven by your function sleeps exactly as long as one driven by a step list.
 
-A playhead can be negative, or past the end of whatever the function has in mind, since each pixel's playhead is the sequencer's less its offset.
+A playhead can be negative, or past the end of whatever the function has in mind, since each pixel's playhead is the sequencer's less its stagger.
 
 A function that draws from time alone, and never reads a step, still needs its segment's sequencer to be playing something. Load `timebase`: an endless sequence of one black step, as long as the builder allows, so the playhead the function receives counts milliseconds since `play()` and wraps back to 0 only every 2^29 ms, about 6.2 days.
 
@@ -318,11 +298,23 @@ s.set_color_fn(flames[0].draw);   // a function of index and time, nothing store
 strip.add(s);
 ```
 
-Both functions are pure: the only state they receive is their arguments. A replacement configured beyond `pixel_delay` — a hash seeded per device, say — is not expressible; see [deferred](DESIGN.md#deferred).
+A `ColorFn` receives no settings of its own. One that needs some, such as a hash seeded per device, reads them from a variable at file scope.
 
-### Helpers for replacements
+### Moving a pixel on the timeline
 
-Three pieces of the library's own arithmetic are public because a replacement keeps needing them, and the obvious version of each is subtly wrong:
+`Sequence::at()` answers for any playhead, so a function can also ask a sequence about a different one from the one it was given. That is how each pixel gets a moment of its own, as in [Twinkle](COOKBOOK.md#the-recipes):
+
+```cpp
+static Sample scattered(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
+    return kTwinkle.at(playhead_ms - static_cast<int32_t>(hash(index) % 1980));
+}
+```
+
+Returning the whole `Sample` passes the hold on as well. The function names the sequence it asks, so loading another one into the sequencer does not change what it draws.
+
+### Helpers for a `ColorFn`
+
+Three pieces of the library's own arithmetic are public because a `ColorFn` keeps needing them, and the obvious version of each is subtly wrong:
 
 ```cpp
 uint32_t h = hash(index);                              // pseudo-random, from the pixel alone
@@ -330,7 +322,7 @@ uint16_t level = lerp(dim, bright, t);                 // Color::lerp for one 16
 uint16_t eased = ease(Transition::EaseInOut, t);       // the curve a fade follows
 ```
 
-`hash` is the only randomness a replacement has, since neither step may keep state: hash the index for a fixed scatter, or the index and a slot of time for something that changes. Its bits are all equally mixed, so `hash(i) % span` scatters evenly — which a multiplicative hash such as `i * 2654435761` reduced the same way does not, and a twinkle built on one fires as a chase. `lerp` and `ease` are exact at both ends, monotonic, and free of the 32-bit division a Cortex-M0 makes a library call of; `ease` is exactly what `at()` applies, so a value eased by hand moves like a fade.
+`hash` is the only randomness a `ColorFn` has, since it may not keep state: hash the index for a fixed scatter, or the index and a slot of time for something that changes. Its bits are all equally mixed, so `hash(i) % span` scatters evenly — which a multiplicative hash such as `i * 2654435761` reduced the same way does not, and a twinkle built on one fires as a chase. `lerp` and `ease` are exact at both ends, monotonic, and free of the 32-bit division a Cortex-M0 makes a library call of; `ease` is exactly what `at()` applies, so a value eased by hand moves like a fade.
 
 ## The strip and its segment list
 

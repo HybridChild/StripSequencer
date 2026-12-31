@@ -14,7 +14,7 @@ scripts/console.sh                             # names each animation as it star
 
 ## Where the code lives
 
-[`src/main.cpp`](src/main.cpp) is the Zephyr half: the device, the button, the frame loop and the tick. What each animation draws is in [`src/animations.cpp`](src/animations.cpp), one `show` function per row of the table below, and it reaches the strip only through the `Canvas` that main.cpp hands it, so the seam between the two is [`src/animation.h`](src/animation.h) and nothing else. The twinkle's step 2 is in [`src/twinkle.cpp`](src/twinkle.cpp), which includes nothing but the library.
+[`src/main.cpp`](src/main.cpp) is the Zephyr half: the device, the button, the frame loop and the tick. What each animation draws is in [`src/animations.cpp`](src/animations.cpp), one `show` function per row of the table below, and it reaches the strip only through the `Canvas` that main.cpp hands it, so the seam between the two is [`src/animation.h`](src/animation.h) and nothing else. The twinkle's `ColorFn` is in [`src/twinkle.cpp`](src/twinkle.cpp), which includes nothing but the library.
 
 ## The animations
 
@@ -27,11 +27,11 @@ The button advances, and the last wraps round to the first. Split animations put
 | Comet | A stagger: the same sequence on every pixel, each 24 ms later than the one before, so a white head runs down the strip trailing a fade. |
 | Rainbow | Six fades around the hue wheel, spread so the whole wheel fits the strip, rotating. |
 | Static gradient | The rainbow seeked and never played: a frozen picture that costs one frame. |
-| Wipe | A sequence that runs once and stays on its landing color. Green sweeps in and runs straight into black sweeping it out, because each pixel holds green for exactly the stagger across the strip. Then the same sequence runs again from the far end, with the stagger counted backwards by a replaced step 1, and the strip rests dark for two seconds before starting over. |
+| Wipe | A sequence that runs once and stays on its landing color. Green sweeps in and runs straight into black sweeping it out, because each pixel holds green for exactly the stagger across the strip. Then the same sequence runs again from the far end, under a negative delay, and the strip rests dark for two seconds before starting over. |
 | Progress bar | A sequencer that never plays, whose playhead is the value. It fills over three seconds, rests full for two, and starts again, with the edge pixel fading in rather than stepping. |
 | Two halves | Two sequencers on two segments: breathing on the left, the rainbow on the right. |
 | Converging | One comet on both halves with opposite delays, so both flow toward the centre, each half the reflection of the other. |
-| Twinkle | Step 2 replaced by a function of the pixel's playhead. Time is cut into 400 ms slots, and in each a pixel sparks once at a hashed moment, or a quarter of the time not at all, so each flashes about twice a second, more than half the strip is lit at once, and the picture never repeats. Nothing is stored: the hash of pixel and slot is the whole state. A replaced step 1 cannot do this, because every pixel would replay one loop and the strip would repeat once a loop. |
+| Twinkle | A `ColorFn` in place of the sequence, drawing from the pixel's playhead. Time is cut into 400 ms slots, and in each a pixel sparks once at a hashed moment, or a quarter of the time not at all, so each flashes about twice a second, more than half the strip is lit at once, and the picture never repeats. Nothing is stored: the hash of pixel and slot is the whole state. The [cookbook's Twinkle](../../docs/COOKBOOK.md#the-recipes) is simpler: every pixel replays one loop from an offset of its own, so the strip repeats once a loop. |
 | Alert | Five red flashes every seven seconds on the 3rd to the 6th pixel, painted over a slow blue breathe that never goes fully dark. The flashes are a second, shorter segment added on top, and the frame loop takes it away once they are done. |
 
 The wipe, the progress bar and the alert change on a schedule of their own rather than the sequencer's, so the sample adds a tick to strip_demo's frame loop: a second work item that changes the animation and then renders at once, since the last frame may have reported `hold_forever` and stopped the loop.

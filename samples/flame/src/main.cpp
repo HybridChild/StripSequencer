@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* The flame: a whole fire on the strip, drawn by a replaced step 2 with no
- * heat array.
+/* The flame: a whole fire on the strip, drawn by a ColorFn with no heat array.
  *
  * This file is the Zephyr half: the device and the frame loop, which are
  * strip_demo's. The fire itself is in flame.cpp, which needs nothing but the

@@ -33,8 +33,7 @@ classDiagram
     Sequencer *-- "1" Sequence
     Strip *-- "0..MAX_SEGMENTS" Segment : owns copies
     Segment o-- "1" Sequencer : borrows
-    Segment --> "0..1" OffsetFn : replaces step 1
-    Segment --> "0..1" ColorFn : replaces step 2
+    Segment --> "0..1" ColorFn : draws with
     Strip o-- "1" PixelBuffer : borrows
 ```
 
@@ -42,7 +41,7 @@ classDiagram
 - **What is borrowed belongs to your code.** The buffer, every sequencer a segment points at, and every sequence a sequencer has loaded must outlive whatever points at them. Static storage, which the cookbook uses throughout, satisfies all three: a `static constexpr` sequence is constant-initialised into flash and costs no RAM at all.
 - **A sequence is borrowed rather than copied because of what a copy costs.** A `SequenceBuf<N>` holds the steps, and most are known at compile time and already sit whole in flash; a copy per sequencer would put a second one in RAM to gain nothing, and would have to be as large as the longest sequence it might ever play. So a sequencer keeps a `Sequence`, which only refers to a `SequenceBuf` of any size. Borrowing has two consequences. A temporary cannot be loaded, since it would dangle by the end of the statement, so making a `Sequence` from one is a compile error. And a sequence rebuilt with `build()` while it is loaded shows on the next render, with the playhead left where it was; `load()` again to start from the top.
 - **Many segments may point at one sequencer**, which is how two parts of a strip run in lockstep. Nothing points the other way: a sequencer does not know which segments read it.
-- **`OffsetFn` and `ColorFn` are plain function pointers**, held by the segment and null unless installed. Null means the default for that step.
+- **A `ColorFn` is a plain function pointer**, held by the segment and null unless installed. Null means the segment shows the sequence.
 
 ### Two kinds of call
 
@@ -84,7 +83,7 @@ sequenceDiagram
         Seg->>Sqr: sequence()
         Sqr-->>Seg: Sequence
         loop each pixel i of the segment
-            Note over Seg: step 1: playhead − offset, i × pixel_delay<br/>(or the segment's OffsetFn)
+            Note over Seg: pixel playhead = playhead − i × pixel_delay
             Seg->>Seq: at(pixel playhead)<br/>(or the segment's ColorFn)
             Seq-->>Seg: Sample { color, hold_ms }
             Note over Seg: brightness, gamma, 8-bit → buffer<br/>hold = min(hold, hold_ms)
@@ -95,9 +94,9 @@ sequenceDiagram
     Note over App: hold = 0: next frame at frame rate<br/>hold = n: sleep n ms<br/>hold_forever: don't reschedule
 ```
 
-Everything from `paint` down happens within `render()`; `paint` is private and only the strip calls it, and the rest are public calls the segment makes. The two notes on the pixel loop are the two [plug-in points](DESIGN.md#two-places-to-plug-in), shown with their defaults. The sequencer is asked once per segment rather than once per pixel: every pixel in a segment starts from the same playhead and differs only by step 1.
+Everything from `paint` down happens within `render()`; `paint` is private and only the strip calls it, and the rest are public calls the segment makes. The call to `at()` is the library's one [plug-in point](DESIGN.md#a-place-to-plug-in): a segment with a `ColorFn` asks that instead. The sequencer is asked once per segment rather than once per pixel: every pixel in a segment starts from the same playhead and differs only by its stagger.
 
-The segment asks the sequencer for two things, a playhead and the sequence it owns, and then calls `at()` on that sequence itself, once per pixel. It cannot ask the sequencer for a color instead, because the sequencer knows only the unstaggered playhead, and each pixel's playhead differs from it by step 1, which only the segment can compute. A `Sequencer::at()` that forwarded the pixel's playhead would add a hop and decide nothing; the sequencer's job ends at turning a clock reading into a playhead.
+The segment asks the sequencer for two things, a playhead and the sequence it owns, and then calls `at()` on that sequence itself, once per pixel. It cannot ask the sequencer for a color instead, because the sequencer knows only the unstaggered playhead, and each pixel's playhead differs from it by a stagger that only the segment can compute. A `Sequencer::at()` that forwarded the pixel's playhead would add a hop and decide nothing; the sequencer's job ends at turning a clock reading into a playhead.
 
 ## Driving a sequencer
 
@@ -316,28 +315,24 @@ strip.add(left);
 strip.add(right);
 ```
 
-**Twinkle** — every pixel flashing at its own moment, through a replaced step 1.
+**Twinkle** — every pixel flashing at its own moment, drawn by a function that asks the sequence about a different playhead for each.
 
 ```cpp
-// pixel_delay is the span the offsets scatter across, here 1980 ms.
-static int32_t scatter(uint16_t index, uint16_t /*count*/, int32_t span_q8) {
-    const int32_t span = span_q8 >> 8;
-    if (span <= 0)
-        return 0;
-    return static_cast<int32_t>(hash(index) % static_cast<uint32_t>(span));
-}
-
 static constexpr auto kTwinkle = SequenceBuilder<2>{}
     .fade_to(colors::rgbwhite, 80)
     .fade_to(colors::black, 1900)
     .build_const();
 
+// Each pixel looks at a place of its own in the 1980 ms loop.
+static Sample scattered(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
+    return kTwinkle.at(playhead_ms - static_cast<int32_t>(hash(index) % 1980));
+}
+
 seq.load(kTwinkle);
 seq.play(now());
 
 Segment s(0, kPixels, seq);
-s.set_offset_fn(scatter);
-s.set_pixel_delay(1980);
+s.set_color_fn(scattered);
 strip.add(s);
 ```
 

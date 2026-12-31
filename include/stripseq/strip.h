@@ -85,8 +85,8 @@ public:
     /* True when seq is playing a finite sequence and no pixel it drives here
      * will change again: every pixel's lookup, or its ColorFn, reports
      * hold_forever. The hold is a binding contract, so this is right for any
-     * OffsetFn and any ColorFn; on the default steps it comes a full stagger
-     * after the sequencer's own playhead reaches the end.
+     * ColorFn; without one it comes a full stagger after the sequencer's own
+     * playhead reaches the end.
      *
      * Narrower than "nothing here will change again" by the two conditions. A
      * sequencer that is not playing holds forever and is never finished, and

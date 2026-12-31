@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Strip::clear()` is now `Strip::remove_all()`, since it empties the list and leaves the LEDs as they are until the next `render()`.
 - `Segment` can no longer be default-constructed, so every segment has a sequencer.
 - **A negative `pixel_delay` is the mirror image of the positive one.** The last pixel leads and pixel 0 is the furthest behind, so a wipe at −30 ms runs from the far end and takes as long as one at 30 ms, where it used to start almost finished. An endless animation runs the way it did, at another point in its loop.
+- **`OffsetFn` and `set_offset_fn()` are gone**, which takes a segment from 20 bytes to 16. A mirror is a negative `pixel_delay`. An offset of any other kind goes in a `ColorFn`, which asks its sequence about a different playhead: `return kTwinkle.at(playhead_ms - offset);`. `ColorFn` is now the one place to plug in.
 
 ### Added
 

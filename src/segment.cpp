@@ -17,14 +17,6 @@ namespace stripseq {
 
 namespace {
 
-/* How far a replacement's offset may reach either way. The setters keep the
- * default's product within INT32_MAX, so its offset is at most 2^23 - 1 behind
- * and never ahead. A replacement may look ahead as far, which keeps every
- * pixel's playhead inside int32_t whatever is installed; see
- * Sequencer::playhead for the other half of that argument. */
-constexpr int32_t max_offset_ms = INT32_MAX >> 8;
-constexpr int32_t min_offset_ms = -INT32_MAX >> 8;
-
 /* The largest whole-millisecond delay that can be stored in 1/256 ms. */
 constexpr int32_t max_delay_ms = INT32_MAX / 256;
 
@@ -66,8 +58,7 @@ bool Segment::set_pixel_delay_q8(int32_t ms_q8) {
     return true;
 }
 
-void Segment::set_offset_fn(OffsetFn fn) { where_ = fn; }
-void Segment::set_color_fn(ColorFn fn) { what_ = fn; }
+void Segment::set_color_fn(ColorFn fn) { color_fn_ = fn; }
 
 bool Segment::finished(uint16_t pixel_count, int64_t now_ms) const {
     /* Asked before any pixel. When the sequencer is not playing, paint reports
@@ -92,23 +83,18 @@ uint16_t Segment::visible(uint16_t pixel_count) const {
 }
 
 Sample Segment::sample(int32_t playhead_ms, uint16_t index) const {
-    int32_t offset_ms;
-    if (where_ == nullptr) {
-        /* Under a negative delay the last pixel leads, so the steps are counted
-         * from that end, and downwards. Both factors are then negative, and the
-         * product is the one the positive delay gives the mirrored pixel. */
-        const int32_t steps = delay_q8_ < 0 ? int32_t{index} - (int32_t{count_} - 1)
-                                            : int32_t{index};
-        offset_ms = (steps * delay_q8_) >> 8;
-    } else {
-        offset_ms = where_(index, count_, delay_q8_);
-        offset_ms = offset_ms > max_offset_ms ? max_offset_ms
-                  : offset_ms < min_offset_ms ? min_offset_ms
-                                              : offset_ms;
-    }
-
-    const int32_t mine = playhead_ms - offset_ms;
-    return what_ != nullptr ? what_(mine, index, count_) : sequencer_->sequence().at(mine);
+    /* Under a negative delay the last pixel leads, so the distance is counted
+     * from that end, and downwards. Both factors are then negative, and the
+     * product is the one the positive delay gives the mirrored pixel.
+     *
+     * The setters keep the product within INT32_MAX, so a pixel lags by less
+     * than 2^23 ms and never looks ahead. Sequencer::playhead() leaves room for
+     * that much below what it returns, so the subtraction cannot overflow. */
+    const int32_t from_leader = delay_q8_ < 0 ? int32_t{index} - (int32_t{count_} - 1)
+                                              : int32_t{index};
+    const int32_t mine = playhead_ms - ((from_leader * delay_q8_) >> 8);
+    return color_fn_ != nullptr ? color_fn_(mine, index, count_)
+                                : sequencer_->sequence().at(mine);
 }
 
 uint32_t Segment::paint(uint8_t* buffer, uint16_t pixel_count, uint8_t brightness,

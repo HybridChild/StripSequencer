@@ -21,7 +21,7 @@
  * without splitting every downstream type as well.
  *
  * For the segment capacity it is a choice. Nothing holds a Strip*, so Strip<N>
- * would infect nothing. It is a macro because an unused slot costs 20 bytes
+ * would infect nothing. It is a macro because an unused slot costs 16 bytes
  * against a pixel buffer of hundreds, and a system has one or two strips. The
  * price is that every strip is sized alike. Sequences are the opposite case, a
  * dozen of them with one to eight steps each, which is why SequenceBuf<N> takes

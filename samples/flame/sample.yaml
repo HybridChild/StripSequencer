@@ -5,7 +5,7 @@
 # the setting changes here is one constant stop in each palette.
 sample:
   name: flame
-  description: A whole fire drawn by a replaced step 2, with no heat array
+  description: A whole fire drawn by a ColorFn, with no heat array
 common:
   build_only: true
   tags: stripseq

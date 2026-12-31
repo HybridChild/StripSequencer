@@ -13,10 +13,10 @@ namespace stripseq {
 namespace {
 
 /* How far either side of zero a finite sequence's playhead is narrowed to.
- * Exact because the builder refuses a total over 2^29 ms and a segment refuses
- * a stagger beyond 2^23 ms either way, so the clamped playhead minus any
- * stagger is still past every total, plus any stagger still before the start,
- * and either way still inside int32_t. A constant rather than
+ * Exact because the builder refuses a total over 2^29 ms and no pixel lags by
+ * as much as 2^23 ms, so every pixel of a playhead clamped at the top is still
+ * past every total, and every pixel of one clamped at the bottom is before the
+ * start and still inside int32_t. A constant rather than
  * total_duration_ms(): a pixel's playhead is this one minus its stagger, so a
  * clamp at the total would leave every staggered pixel short of its landing
  * color forever, and the sequencer cannot add the stagger itself, since it

@@ -36,11 +36,7 @@ volatile int64_t  clock_ms;
 volatile uint16_t input;
 volatile uint32_t output;
 
-/* A plug-in for each of the two points, so the paths that call them are kept. */
-static int32_t reversed(uint16_t index, uint16_t count, int32_t delay_q8) {
-    return ((count - 1 - index) * delay_q8) >> 8;
-}
-
+/* A plug-in, so the path that calls one is kept. */
 static Sample dimmed(int32_t playhead_ms, uint16_t, uint16_t) {
     return Sample{Color::lerp(colors::black, kComet.at(playhead_ms).color, 0x8000), 0};
 }
@@ -66,7 +62,6 @@ extern "C" [[noreturn]] void _start() {
     overlay.play(clock_ms);
 
     segment.set_pixel_delay(input);
-    segment.set_offset_fn(reversed);
     strip.add(segment);
 
     Segment top(0, kPixels, overlay);

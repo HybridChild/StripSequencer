@@ -91,7 +91,7 @@ public:
     Sequence sequence() const;
 
     /* The sequencer's position at now_ms, unstaggered, narrowed to a range any
-     * accepted stagger can be added to or taken from: [0, loop) for an endless
+     * stagger can be taken from inside int32_t: [0, loop) for an endless
      * sequence, [-2^30, 2^30] for a finite one. Both are exact through at(),
      * which reads an endless playhead modulo the loop and shows a finite one's
      * start color below 0 and its landing color past its total. A segment asks

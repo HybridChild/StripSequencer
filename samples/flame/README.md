@@ -1,6 +1,6 @@
 # flame
 
-A whole fire on the strip, drawn by a replaced step 2 from each pixel's height and the time alone, where the usual LED fire keeps a heat per pixel and diffuses it upward. That array is exactly the per-pixel state the library refuses, and this fire does without it.
+A whole fire on the strip, drawn by a `ColorFn` from each pixel's height and the time alone, where the usual LED fire keeps a heat per pixel and diffuses it upward. That array is exactly the per-pixel state the library refuses, and this fire does without it.
 
 ## Build, flash, watch
 

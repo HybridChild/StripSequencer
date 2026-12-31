@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* The twinkle: white sparks that never repeat, drawn by a step 2 from each
+/* The twinkle: white sparks that never repeat, drawn by a ColorFn from each
  * pixel's playhead alone. It needs only the library, so nothing here or in
  * twinkle.cpp knows it runs under Zephyr. */
 
