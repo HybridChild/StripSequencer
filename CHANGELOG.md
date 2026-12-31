@@ -43,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The cookbook is part of [FEATURES.md](docs/FEATURES.md), with new recipes for a solid color, for fading to a new color and for a single LED.
 - The samples build against Zephyr v4.5.0.
-- Drawing a frame takes 4 to 8% longer on a Cortex-M7 at 480 MHz, which is 1 to 3 µs for 60 pixels.
+- Drawing a frame takes up to 3% longer on a Cortex-M0, and 4 to 8% longer on a Cortex-M7. For 60 pixels that is at most 43 µs at 48 MHz, and 3 µs at 480 MHz.
 
 ## [0.1.0] - 2026-10-18
 
