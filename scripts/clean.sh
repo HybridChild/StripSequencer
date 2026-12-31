@@ -6,8 +6,8 @@
 #   scripts/clean.sh -n                  # list what would go, delete nothing
 #
 # Only ignored files are touched, and only those the paths below name. Never
-# widen this to a bare `git clean -X`: notes/ideas.md is ignored too, because
-# it is private, not because it is disposable.
+# widen this to a bare `git clean -X`: notes/ is ignored too, and nothing can
+# build it again.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
