@@ -29,13 +29,12 @@
 
 namespace stripseq {
 
-enum class Transition : uint8_t { Step, Linear, EaseIn, EaseOut, EaseInOut };
+/* The curve a fade follows. */
+enum class Transition : uint8_t { Linear, EaseIn, EaseOut, EaseInOut };
 
-/* The curve a fade follows, on a 0..65535 parameter in and out: what at()
- * applies to how far through a step the playhead is, before it blends. Public
- * because a ColorFn that eases between values of its own wants the same
- * curves. A Step is not a curve -- at() never eases one -- and here, like
- * Linear, returns t unchanged.
+/* That curve on a 0..65535 parameter in and out: what at() applies to how far
+ * through a fade the playhead is, before it blends. Public because a ColorFn
+ * that eases between values of its own wants the same curves.
  *
  * Each is exact at both ends and monotonic, because each is the floor of a
  * monotonic function -- a curve that topped out at 65534 would leave a one-LSB
@@ -58,7 +57,6 @@ constexpr uint16_t ease(Transition kind, uint16_t t) {
         const uint32_t u = 65535u - t;
         return static_cast<uint16_t>(65535u - detail::div65535(2 * u * u));
     }
-    case Transition::Step:
     case Transition::Linear:
         break;
     }
@@ -90,7 +88,7 @@ enum class Error : uint8_t {
     None,
     NoSteps,
     TooManySteps,
-    ZeroDurationFade,        /* a Step transition may be instant; a fade may not */
+    ZeroDurationFade,        /* a hold may be instant; a fade may not */
     ZeroRepeatCount,
     LandingColorOnEndless,   /* an endless sequence never lands */
     StartColorOnEndless,     /* negative playheads wrap, so nothing is ever "before" */
@@ -103,15 +101,16 @@ namespace detail {
 /* One entry in a sequence. The builder is all that makes one: fade_to() and
  * hold() are how a caller says what is in it. */
 struct Step {
-    Color      color;        /* the color arrived at by the end of this step */
-    Transition transition;   /* how it is approached from the previous color */
+    Color      color;        /* held, or arrived at by the end of the step */
+    Transition transition;   /* how a fade gets there; a hold does not read it */
+    bool       hold;         /* color for the whole step, with nothing to fade */
     uint32_t   duration_ms;
 };
 
-/* Field order above is load-bearing in one respect: the one-byte `transition`
- * sits beside the six-byte `color`, so the two share one eight-byte span and
+/* Field order above is load-bearing in one respect: the two one-byte fields sit
+ * beside the six-byte `color`, so the three fill one eight-byte span and
  * `duration_ms`, before them or after, needs no padding. Never put the
- * duration between them: each is then padded out to its own four-byte
+ * duration between them: each side is then padded out to its own four-byte
  * boundary, 16 bytes rather than 12 in an RGB build, four more for every step
  * of every sequence. An RGBW build is 16 in every order, since the eight-byte
  * color already ends aligned; only RGB is sensitive, and RGB is the default. */
@@ -245,20 +244,15 @@ public:
      * the first one is kept and build() reports it, so a third fade_to against
      * a capacity of two neither clobbers the second nor vanishes silently. */
 
+    /* Arrives at c after ms, from wherever the step before it ended. */
     constexpr SequenceBuilder& fade_to(Color c, uint32_t ms,
                                        Transition t = Transition::Linear) {
-        if (error_ != Error::None)
-            return *this;
-        if (ms == 0 && t != Transition::Step)
-            error_ = Error::ZeroDurationFade;
-        else if (seq_.info_.count == N)
-            error_ = Error::TooManySteps;
-        else
-            seq_.steps_[seq_.info_.count++] = detail::Step{c, t, ms};
-        return *this;
+        return add(detail::Step{c, t, false, ms});
     }
-    constexpr SequenceBuilder& hold(Color c, uint32_t ms) {   /* sugar for Transition::Step */
-        return fade_to(c, ms, Transition::Step);
+    /* Jumps to c and stays there for ms. For 0 ms it is never shown, but is
+     * still what the next step fades from. */
+    constexpr SequenceBuilder& hold(Color c, uint32_t ms) {
+        return add(detail::Step{c, Transition::Linear, true, ms});
     }
     /* Plays the steps `times` times, then lands. Without it the sequence is
      * endless. */
@@ -379,6 +373,18 @@ public:
     }
 
 private:
+    constexpr SequenceBuilder& add(const detail::Step& step) {
+        if (error_ != Error::None)
+            return *this;
+        if (step.duration_ms == 0 && !step.hold)
+            error_ = Error::ZeroDurationFade;
+        else if (seq_.info_.count == N)
+            error_ = Error::TooManySteps;
+        else
+            seq_.steps_[seq_.info_.count++] = step;
+        return *this;
+    }
+
     /* The limit is what lets the sequencer cap a finite playhead at 2^30 ms and
      * still have every segment finish -- see Sequencer::playhead(). */
     static constexpr uint64_t max_duration_ms = uint64_t{1} << 29;

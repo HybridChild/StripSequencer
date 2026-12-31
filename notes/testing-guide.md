@@ -271,7 +271,7 @@ A full build would have failed here too, from a second direction: `src/strip.cpp
 
 *Demonstrates §7: why each case names its failure.*
 
-In `SequenceBuilder::fade_to()` in `include/stripseq/sequence.h`, disable the zero-duration rule by replacing `if (ms == 0 && t != Transition::Step)` with `if (false)`. Probe 3 is `fade_to(colors::red, 0)`, which that rule exists to refuse.
+In `SequenceBuilder::add()` in `include/stripseq/sequence.h`, disable the zero-duration rule by replacing `if (step.duration_ms == 0 && !step.hold)` with `if (false)`. Probe 3 is `fade_to(colors::red, 0)`, which that rule exists to refuse.
 
 ```sh
 cmake -S . -B build
