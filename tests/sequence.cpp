@@ -388,7 +388,7 @@ TEST_CASE("a fade longer than a minute stays monotonic and reaches its target") 
 /* The builder: what it refuses                                              */
 /* ------------------------------------------------------------------------ */
 
-TEST_CASE("NoSteps") {
+TEST_CASE("NoSteps: a sequence needs at least one step, whether or not it repeats") {
     CHECK(error_of(SequenceBuilder<1>{}) == Error::NoSteps);
     CHECK(error_of(SequenceBuilder<1>{}.repeat(2)) == Error::NoSteps);
 }
@@ -407,7 +407,7 @@ void check_capacity() {
     CHECK(error_of(b) == Error::TooManySteps);
 }
 
-TEST_CASE("TooManySteps, counted against the builder's own capacity") {
+TEST_CASE("TooManySteps: a builder takes as many steps as its own capacity, and no more") {
     check_capacity<1>();
     check_capacity<2>();
     check_capacity<8>();
@@ -425,11 +425,11 @@ TEST_CASE("ZeroDurationFade: a hold may be instant, a fade may not") {
     }
 }
 
-TEST_CASE("ZeroRepeatCount") {
+TEST_CASE("ZeroRepeatCount: a finite sequence plays at least once") {
     CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 10).repeat(0)) == Error::ZeroRepeatCount);
 }
 
-TEST_CASE("LandingColorOnEndless and StartColorOnEndless, even in black") {
+TEST_CASE("LandingColorOnEndless and StartColorOnEndless: an endless sequence takes neither, black included") {
     const auto steps = SequenceBuilder<1>{}.hold(colors::red, 10);
 
     const auto endless = [&steps] { return SequenceBuilder{steps}; };
@@ -484,7 +484,7 @@ TEST_CASE("a failed build leaves its output untouched") {
 /* TooLong: 2^29 ms                                                          */
 /* ------------------------------------------------------------------------ */
 
-TEST_CASE("TooLong: one endless loop, accepted at exactly 2^29 ms") {
+TEST_CASE("TooLong: an endless loop may last exactly 2^29 ms, and no longer") {
     constexpr uint32_t limit = 1u << 29;
 
     CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, limit)) == Error::None);
@@ -494,7 +494,7 @@ TEST_CASE("TooLong: one endless loop, accepted at exactly 2^29 ms") {
     CHECK(error_of(half().hold(colors::red, limit / 2 + 1)) == Error::TooLong);
 }
 
-TEST_CASE("TooLong: a finite total, through loop and repeat count") {
+TEST_CASE("TooLong: every pass of a finite sequence counts toward its length") {
     constexpr uint32_t limit = 1u << 29;
 
     /* 2^20 x 2^9 = 2^29 exactly. */
