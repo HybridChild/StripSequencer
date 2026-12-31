@@ -109,10 +109,10 @@ Now look at what falls out of that single number, with no additional machinery:
 | small (tens of ms) | playing | A wave rolls down the strip. Chase, comet, travelling pulse. |
 | `loop_duration ÷ pixel_count` | playing | The whole animation is spread across the strip at once, and rotates. Rainbow cycle. |
 | `loop_duration ÷ pixel_count` | **not playing** | The same spread, frozen. A static gradient. |
-| any, negative | either | The same effects, running the other way. |
+| any, negative | either | The mirror image: the last pixel leads, and the same effects run the other way. |
 | any | **seek by hand** | The playhead becomes an input rather than a clock reading. Progress bars and meters. |
 
-These are not six features. They are one expression — *pixel `i` looks at `playhead − i × pixel_delay`* — with different constants. The uniform case, which is what most status indicators need, costs nothing extra because `pixel_delay` is simply zero.
+These are not six features. They are one expression — *pixel `i` looks at `playhead − i × pixel_delay`* — with different constants, and under a negative delay `i` counted from the last pixel. The uniform case, which is what most status indicators need, costs nothing extra because `pixel_delay` is simply zero.
 
 This is the central bargain of the design: generality comes from one small mechanism rather than from a catalogue of named effects. There is no `EFFECT_CHASE` and no `EFFECT_RAINBOW` to implement, maintain, and multiply.
 
@@ -277,7 +277,7 @@ Pixels below the threshold have playheads past the end, so they show the bar col
 
 **Two halves, different animations** — two segments over the same strip covering pixels 0–14 and 15–29, each with its own sequencer.
 
-**Two halves, same animation, converging** — two segments sharing one sequencer, the second with a negative `pixel_delay`, so both halves flow toward the centre. The picture is not a reflection: each segment's index 0 is its own first pixel, so the two pixels k from the centre are `(count − 1) × pixel_delay` apart. A mirror flips the index in a step-1 replacement instead.
+**Two halves, same animation, converging** — two segments sharing one sequencer, the second with a negative `pixel_delay`, so both halves flow toward the centre. A negative delay is the mirror image of the positive one, so the two halves are a reflection at every instant.
 
 **Twinkle** — the only recipe here that replaces a default. An endless sequence that flashes to white over 80 ms and fades back to black over 1900 ms, with the pixel's playhead offset by `hash(i)`, taken across a 1980 ms span, instead of `i × pixel_delay`. The span is the segment's `pixel_delay`, which a replacement for step 1 receives as its parameter. Each pixel sits at its own fixed point in the same loop, so they flash at unrelated moments.
 

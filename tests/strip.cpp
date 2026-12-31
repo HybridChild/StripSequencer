@@ -155,14 +155,15 @@ TEST_CASE("a segment that runs past the end paints its visible part only") {
     seq.play(0);
 
     SUBCASE("overhanging: the visible pixels paint, and only they set the hold") {
-        /* Pixel i looks 100 i ms ahead. At 50 ms the four visible pixels, at
-         * 50..350, next change in 650 ms; the four past the end would change
-         * sooner, the last of them at 750 in 250 ms. */
+        /* The last pixel leads, and it is one of the four past the end. At
+         * 900 ms the four visible pixels, at 200..500, next change in 500 ms;
+         * those past the end would change sooner, the last of them, at 900, in
+         * 100 ms. */
         Segment overhanging(6, 8, seq);
         REQUIRE(overhanging.set_pixel_delay(-100));
         REQUIRE(strip.add(overhanging));
 
-        CHECK(strip.render(50) == 650);
+        CHECK(strip.render(900) == 500);
         for (uint16_t i = 0; i < 6; ++i)
             CHECK(shows(memory.pixels, i, colors::black));
         for (uint16_t i = 6; i < kPixels; ++i)

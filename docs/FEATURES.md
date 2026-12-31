@@ -245,7 +245,9 @@ Pixel *i* of the segment looks at the sequencer's playhead minus *i* × `pixel_d
 | tens of ms | playing | A wave rolling down the strip: chase, comet, travelling pulse. |
 | loop ÷ pixel count | playing | The whole animation spread across the segment, rotating: a rainbow cycle. |
 | loop ÷ pixel count | not playing | The same spread, frozen: a static gradient. |
-| negative | either | The same effects, running the other way. |
+| negative | either | The mirror image: the last pixel leads, and the same effects run the other way. |
+
+A negative delay counts from the other end: the last pixel looks at the sequencer's playhead, and pixel 0 is the furthest behind. A wipe at −30 ms is the wipe at 30 ms seen in a mirror, in every frame, and takes just as long to finish. Two halves of a strip with opposite delays are therefore a reflection of each other.
 
 ### Speed or fit
 
@@ -257,7 +259,7 @@ s.set_pixel_delay_q8(spread(3000, kPixels));   // the 3000 ms loop across the wh
 
 The delay is stored in 1/256 ms, so a division that does not come out even leaves no visible seam where a ring joins up. `spread()` returns that unit, which is why it goes through `set_pixel_delay_q8()`.
 
-Both setters return `false`, and change nothing, for a delay that would put the last pixel more than about 2.3 hours behind the first.
+Both setters return `false`, and change nothing, for a delay that would put the last pixel more than about 2.3 hours from the first.
 
 ## Replacing a step of the render loop
 

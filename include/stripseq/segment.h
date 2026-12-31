@@ -31,15 +31,16 @@ namespace stripseq {
  *   count     how many pixels the segment covers. The only way a replacement
  *             can normalise position: mirroring is (count - 1 - index).
  *   delay_q8  the segment's pixel_delay, in 1/256 ms. The default reads it as
- *             lag per pixel, (index * delay_q8) >> 8; a replacement reads it
- *             however it documents -- the cookbook's Twinkle takes it as the
- *             span its offsets scatter across.
+ *             lag per pixel, (index * delay_q8) >> 8, counted from the last
+ *             pixel when it is negative; a replacement reads it however it
+ *             documents -- the cookbook's Twinkle takes it as the span its
+ *             offsets scatter across.
  *   returns   the offset in ms, positive for behind. The segment subtracts it
  *             from the sequencer's playhead to get this pixel's.
  *
  * An offset rather than a playhead, so that the segment does the subtraction
  * on every path. A replacement's offset is clamped to the same 2^23 ms either
- * way that the setters' guard gives the default, and the sequencer's playhead
+ * way that the setters' guard allows the default, and the sequencer's playhead
  * is already narrowed, so no pixel's playhead can leave int32_t whatever is
  * installed (see Sequencer::playhead). The price is that step 1 cannot warp
  * time per pixel: reversing or rescaling a pixel's playhead is beyond it, and
@@ -112,11 +113,16 @@ public:
     Segment(uint16_t first, uint16_t count, Sequencer& seq);
 
     /* pixel_delay is step 1's parameter: lag per pixel to the default, and
-     * whatever an installed OffsetFn documents. Each setter returns false for
-     * a delay whose product with count - 1 would overflow the default's
-     * stagger, checked whatever is installed, so restoring the default never
-     * inherits a delay it cannot use. Not [[nodiscard]], for the reason
-     * Strip::add() gives. */
+     * whatever an installed OffsetFn documents. To the default a negative one
+     * is the mirror image of the positive: the last pixel leads and pixel 0
+     * lags furthest, so a wipe crosses from the other end and takes as long.
+     * Never have pixel 0 lead instead, with the rest looking ahead of the
+     * playhead: a finite sequence would then start nearly finished.
+     *
+     * Each setter returns false for a delay whose product with count - 1 would
+     * overflow the default's stagger, checked whatever is installed, so
+     * restoring the default never inherits a delay it cannot use. Not
+     * [[nodiscard]], for the reason Strip::add() gives. */
     bool set_pixel_delay(int32_t ms);            /* milliseconds */
     bool set_pixel_delay_q8(int32_t ms_q8);      /* 1/256 ms, which is how it is stored */
 

@@ -105,8 +105,7 @@ static_assert(kAlertFirst + kAlertCount <= kPixels, "the alert must fit on the s
 
 /* ---- The replaced step 1s ----------------------------------------------- */
 
-/* The default stagger counted from the far end, so a half wearing it is the
- * reflection of a half wearing the default. */
+/* The default stagger counted from the far end. */
 static int32_t mirror(uint16_t index, uint16_t count, int32_t delay_q8) {
     return ((count - 1 - index) * delay_q8) >> 8;
 }
@@ -210,9 +209,8 @@ static void show_halves(Canvas& c, int64_t now) {
     c.strip.add(right);
 }
 
-/* Opposite delays: both halves flow toward the centre, but the two pixels k
- * from it are a whole half's stagger apart, so the picture is not a
- * reflection. Compare the next animation. */
+/* Opposite delays: both halves flow toward the centre, each the reflection of
+ * the other. */
 static void show_converging(Canvas& c, int64_t now) {
     c.seq.load(kComet);
     c.seq.play(now);
@@ -220,18 +218,6 @@ static void show_converging(Canvas& c, int64_t now) {
     Segment right(kLeft, kRight, c.seq);
     left.set_pixel_delay(40);
     right.set_pixel_delay(-40);
-    c.strip.add(left);
-    c.strip.add(right);
-}
-
-static void show_mirrored(Canvas& c, int64_t now) {
-    c.seq.load(kComet);
-    c.seq.play(now);
-    Segment left(0, kLeft, c.seq);
-    Segment right(kLeft, kRight, c.seq);
-    left.set_pixel_delay(40);
-    right.set_pixel_delay(40);
-    right.set_offset_fn(mirror);
     c.strip.add(left);
     c.strip.add(right);
 }
@@ -276,7 +262,6 @@ constexpr Animation kAnimations[] = {
      .tick = advance_progress, .tick_ms = kProgressTickMs},
     {.name = "two halves: two sequencers side by side", .show = show_halves},
     {.name = "converging: opposite delays", .show = show_converging},
-    {.name = "mirrored: a replaced step 1 on one half", .show = show_mirrored},
     {.name = "twinkle: a replaced step 2 that never repeats", .show = show_twinkle},
     {.name = "alert: red flashes painted over a breathing background", .show = show_alert,
      .tick = raise_alert, .tick_ms = kAlertEveryMs},
