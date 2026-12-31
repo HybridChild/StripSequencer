@@ -38,7 +38,7 @@ classDiagram
     Strip o-- "1" PixelBuffer : borrows
 ```
 
-- **A segment is copied; everything else is borrowed.** A `Segment` built locally is copied by `add()`, so changing the local one afterwards changes nothing on the strip; the strip's copy is reached through `strip.segment(i)`. A segment is small and fixed in size, and copying it is what lets `add()` take one built on the spot.
+- **A segment is copied; everything else is borrowed.** A `Segment` built locally is copied by `add()`, so changing the local one afterwards changes nothing on the strip. To change a segment that is on the strip, remove it, which takes only its sequencer, and add another. A segment is small and fixed in size, and copying it is what lets `add()` take one built on the spot.
 - **What is borrowed belongs to your code.** The buffer, every sequencer a segment points at, and every sequence a sequencer has loaded must outlive whatever points at them. Static storage, which the cookbook uses throughout, satisfies all three: a `static constexpr` sequence is constant-initialised into flash and costs no RAM at all.
 - **A sequence is borrowed rather than copied because of what a copy costs.** A `SequenceBuf<N>` holds the steps, and most are known at compile time and already sit whole in flash; a copy per sequencer would put a second one in RAM to gain nothing, and would have to be as large as the longest sequence it might ever play. So a sequencer keeps a `Sequence`, which only refers to a `SequenceBuf` of any size. Borrowing has two consequences. A temporary cannot be loaded, since it would dangle by the end of the statement, so making a `Sequence` from one is a compile error. And a sequence rebuilt with `build()` while it is loaded shows on the next render, with the playhead left where it was; `load()` again to start from the top.
 - **Many segments may point at one sequencer**, which is how two parts of a strip run in lockstep. Nothing points the other way: a sequencer does not know which segments read it.
@@ -48,10 +48,10 @@ classDiagram
 
 Every call into the library is one of two kinds, and keeping them apart is most of what there is to understanding the API.
 
-- **Control calls** say what the strip should show: `load`, `play`, `pause` and `seek` on a sequencer, the setters on a segment, and `add`, `remove`, `clear`, `segment(i) = …` and `set_brightness` on the strip. They are made when something in the application changes — at start-up, when an alert fires, when a progress value moves. None of them touches the buffer, and none of them sets anything running: `play()` stores one number and returns.
+- **Control calls** say what the strip should show: `load`, `play`, `pause` and `seek` on a sequencer, the setters on a segment, and `add`, `remove`, `clear` and `set_brightness` on the strip. They are made when something in the application changes — at start-up, when an alert fires, when a progress value moves. None of them touches the buffer, and none of them sets anything running: `play()` stores one number and returns.
 - **The frame call** is `render(now)`. It works out what every pixel looks like at `now`, writes the buffer, and returns how long until anything changes. Calling it twice with the same `now` produces the same buffer.
 
-`drop_finished(now)` sits between the two: it is a control call, but in an application whose overlays come and go, the frame loop is where it usually gets made, just before `render`. It removes every finished segment, including one that is meant to stay on its landing color, so a strip running the [Wipe](#the-recipes) leaves it out.
+One control call usually belongs in the frame loop, just before `render`: removing an overlay that has run its course. `strip.finished(seq, now)` says whether everything a sequencer drives has come to rest, and the strip never acts on it, because a [wipe](#the-recipes) that has finished is meant to stay and an [alert](#the-recipes) is not.
 
 Between one `render()` and the next, the library does not run at all. There is no timer, no thread and no callback, which is how `play()` can amount to storing a number: the playhead moves only in the sense that the next `render()` asks with a later `now`.
 
@@ -70,7 +70,11 @@ sequenceDiagram
     participant Seq as Sequence
     participant Drv as LED driver
 
-    App->>Strip: drop_finished(now)
+    opt an overlay has finished
+        App->>Strip: finished(overlay, now)
+        Strip-->>App: true
+        App->>Strip: remove(overlay)
+    end
     App->>Strip: render(now)
     Strip->>Strip: clear buffer to black
     loop each segment, in list order
@@ -266,7 +270,7 @@ s.set_pixel_delay(30);
 strip.add(s);
 ```
 
-The segment is deliberately left in place after it finishes: `landing_color` is what keeps the strip green. A frame loop that calls `drop_finished()` would blank it, so one running the Wipe leaves that call out.
+The segment is left in place after it finishes, since its `landing_color` is what keeps the strip green. Overlays can come and go on top of it in the meantime, as in the alert below.
 
 **Progress bar** — a sequencer that never runs, whose playhead is the value.
 
@@ -362,53 +366,30 @@ static constexpr auto kAlert = SequenceBuilder<2>{}
     .repeat(3)
     .build_const();
 
-static bool alert_showing() {
-    for (uint8_t i = 0; i < strip.segment_count(); ++i)
-        if (strip.segment(i).drives(alert_seq))
-            return true;
-    return false;
-}
-
 void raise_alert() {
-    alert_seq.load(kAlert);                             // from the top, showing or not
+    alert_seq.load(kAlert);
     alert_seq.play(now());
-    if (!alert_showing())
-        strip.add(Segment(0, kPixels, alert_seq));      // added last, so painted on top
+    strip.remove(alert_seq);                        // the one still showing, if any
+    strip.add(Segment(0, kPixels, alert_seq));      // added last, so painted on top
 }
 ```
 
-An alert can fire again before the last one has finished, so `raise_alert()` adds the overlay only when none is showing, and the `load()` alone restarts one that is. Without the check, each early repeat would stack another copy of the same overlay and use up another slot. `add()` returns `false` on a full list, which the background and one alert never fill, so the recipe does not check it; an application that cannot count its segments does.
+The sequencer is how the strip knows which segment you mean. An alert can fire again before the last one has finished, so `raise_alert()` first removes the one that may still be showing; without that, each early repeat would stack another copy and use up another slot. `remove()` does nothing when there is nothing to remove, so the first alert needs no special case. `add()` returns `false` on a full list, which the background and one alert never fill, so the recipe does not check it; an application that cannot count its segments does.
 
-Removal is the interesting half, and all the caller writes is one line in the frame loop:
-
-```cpp
-strip.drop_finished(now());
-```
-
-It is a library call rather than caller code because the obvious hand-written version is subtly wrong. This is what it does inside:
+The frame loop takes the alert away once it has run its course, just before it renders:
 
 ```cpp
-// Strip::drop_finished, not application code.
-for (uint8_t i = segment_count(); i > 0; --i)
-    if (segment(i - 1).finished(now_ms))
-        remove(i - 1);
+if (strip.finished(alert_seq, now()))
+    strip.remove(alert_seq);
 ```
 
-The loop runs backwards. Removing an entry shifts every later one down, so a forward loop skips the segment after each removal — and it skips it silently, leaving a finished overlay painting over the background until something else happens to shift the list. Running downwards means the only entries that move are ones already visited. The endless background never reports finished, so it needs no special case.
+An application with several overlays, each on a sequencer of its own, makes this check once for each. The background needs none: it is endless, so it never finishes, and a finite animation that is meant to stay, such as the wipe, is simply not checked.
 
-Note what this recipe did *not* want: a `pop()`. The natural shape is a sweep of the whole list rather than "remove the top" — and once the loop exists, a sweep costs nothing extra, copes with two overlays finishing out of order, and spares the caller from remembering which index it added.
-
-Cancelling the alert before it finishes is the case `drop_finished` cannot cover, because the segment to remove is picked by identity rather than by state. The caller sweeps for it by the sequencer it was built on:
+Cancelling the alert early is the same call without the question:
 
 ```cpp
-void cancel_alert() {
-    for (uint8_t i = strip.segment_count(); i > 0; --i)
-        if (strip.segment(i - 1).drives(alert_seq))
-            strip.remove(i - 1);
-}
+void cancel_alert() { strip.remove(alert_seq); }
 ```
-
-It is the same backwards loop for the same reason, and it removes every segment on `alert_seq`, not just the first, since one sequencer may drive several.
 
 ## On Zephyr
 
@@ -423,7 +404,8 @@ static constexpr stripseq::zephyr::LedStrip out =
 
 void frame_work(struct k_work* work) {
     const int64_t now = k_uptime_get();       // sampled once for the whole frame
-    strip.drop_finished(now);                 // where overlays come and go
+    if (strip.finished(alert_seq, now))       // once for each overlay you have
+        strip.remove(alert_seq);
     const uint32_t hold = strip.render(now);
     stripseq::zephyr::update(out, buffer);    // into the chip's order, and out
 

@@ -265,30 +265,20 @@ static constexpr auto kAlert = SequenceBuilder<2>{}
     .repeat(3)
     .build_const();
 
-static bool alert_showing() {
-    for (uint8_t i = 0; i < strip.segment_count(); ++i)
-        if (strip.segment(i).drives(alert_seq))
-            return true;
-    return false;
-}
-
 void raise_alert() {
-    alert_seq.load(kAlert);                             // from the top, showing or not
+    alert_seq.load(kAlert);
     alert_seq.play(now());
-    if (!alert_showing())
-        strip.add(Segment(0, kPixels, alert_seq));      // added last, so painted on top
+    strip.remove(alert_seq);                        // the one still showing, if any
+    strip.add(Segment(0, kPixels, alert_seq));      // added last, so painted on top
 }
 
-/* The recipe's one line in the frame loop. */
+/* The recipe's part of the frame loop. */
 static void alert_frame() {
-    strip.drop_finished(now());
+    if (strip.finished(alert_seq, now()))
+        strip.remove(alert_seq);
 }
 
-void cancel_alert() {
-    for (uint8_t i = strip.segment_count(); i > 0; --i)
-        if (strip.segment(i - 1).drives(alert_seq))
-            strip.remove(i - 1);
-}
+void cancel_alert() { strip.remove(alert_seq); }
 
 /* ------------------------------------------------------------------------ */
 /* Properties                                                               */
@@ -402,7 +392,7 @@ TEST_CASE("Static gradient: the same frame at any time, held forever") {
     CHECK(same_bytes(buffer, first, kBytes));
 }
 
-TEST_CASE("Wipe: green lands pixel by pixel, stays, and drop_finished blanks it") {
+TEST_CASE("Wipe: green lands pixel by pixel, and stays until its segment is removed") {
     begin();
     recipe_wipe();
 
@@ -412,11 +402,11 @@ TEST_CASE("Wipe: green lands pixel by pixel, stays, and drop_finished blanks it"
     for (int64_t t : {int64_t{0}, int64_t{199}, int64_t{1000}, landed - 1}) {
         clock_ms = kOrigin + t;
         CAPTURE(t);
-        CHECK_FALSE(strip.segment(0).finished(now()));
+        CHECK_FALSE(strip.finished(seq, now()));
     }
 
     clock_ms = kOrigin + landed;
-    CHECK(strip.segment(0).finished(now()));
+    CHECK(strip.finished(seq, now()));
     CHECK(render_at(landed) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::green));
@@ -426,8 +416,8 @@ TEST_CASE("Wipe: green lands pixel by pixel, stays, and drop_finished blanks it"
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::green));
 
-    /* The recipe's own warning: dropping it blanks the strip. */
-    CHECK(strip.drop_finished(now()) == 1);
+    /* The segment is all that keeps it green. */
+    strip.remove(seq);
     CHECK(render_at(landed + 60000) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
@@ -607,17 +597,17 @@ TEST_CASE("Alert over a background: the breathe resumes where it would have been
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::red));
 
-    /* Nothing goes before the alert's 720 ms, and exactly the alert at them. */
+    /* It ends on 120 ms of black, which covers the breathe to the last. */
+    uint8_t alone[kBytes];
     clock_ms = kOrigin + 400 + 719;
     alert_frame();
-    CHECK(strip.segment_count() == 2);
+    render_at(400 + 719);
+    render_breathe_alone(alone);
+    CHECK(shows(buffer, 0, colors::black));
+    CHECK_FALSE(same_bytes(buffer, alone, kBytes));
 
     clock_ms = kOrigin + 400 + 720;
     alert_frame();
-    REQUIRE(strip.segment_count() == 1);
-    CHECK(strip.segment(0).drives(breathe_seq));
-
-    uint8_t alone[kBytes];
     for (int64_t t = 400 + 720; t < 7000; t += 41) {
         render_at(t);
         render_breathe_alone(alone);
@@ -634,8 +624,6 @@ TEST_CASE("Alert over a background: cancel_alert removes it early and leaves the
 
     clock_ms = kOrigin + 400 + 300;
     cancel_alert();
-    REQUIRE(strip.segment_count() == 1);
-    CHECK(strip.segment(0).drives(breathe_seq));
 
     uint8_t alone[kBytes];
     render_at(400 + 300);
@@ -651,18 +639,21 @@ TEST_CASE("Alert over a background: raising it again restarts it rather than sta
 
     clock_ms = kOrigin + 400 + 300;
     raise_alert();
-    CHECK(strip.segment_count() == 2);
+    CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS - 2);   /* the breathe and one alert */
 
     /* Restarted at 700, so it runs a full 720 ms from there, well past where
      * the first raise would have ended. */
+    uint8_t alone[kBytes];
     clock_ms = kOrigin + 700 + 719;
     alert_frame();
-    CHECK(strip.segment_count() == 2);
+    render_at(700 + 719);
+    CHECK(shows(buffer, 0, colors::black));
 
     clock_ms = kOrigin + 700 + 720;
     alert_frame();
-    REQUIRE(strip.segment_count() == 1);
-    CHECK(strip.segment(0).drives(breathe_seq));
+    render_at(700 + 720);
+    render_breathe_alone(alone);
+    CHECK(same_bytes(buffer, alone, kBytes));
 }
 
 /* ------------------------------------------------------------------------ */

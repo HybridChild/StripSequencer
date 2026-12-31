@@ -376,7 +376,7 @@ bool stripseq_newer(StripseqVersion a, StripseqVersion b) { return a > b; }
 ```
 
 ```
-src/segment.cpp:139:5: error: cannot default 'operator<=>' because type 'std::strong_ordering' was not found; include <compare>
+src/segment.cpp:140:5: error: cannot default 'operator<=>' because type 'std::strong_ordering' was not found; include <compare>
 ```
 
 The host fails too: no header was written, and `<=>` needs one even where every header exists. Do what the error says and add `#include <compare>` at the top of the file, then run both again:

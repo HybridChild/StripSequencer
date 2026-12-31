@@ -28,7 +28,7 @@ By symbol, from the linked image's symbol table, rather than by the object file 
 | Library constants | Read-only objects in namespace `stripseq`: the 256-byte gamma table, and `detail::empty_sequence`, 20 or 24 bytes, which every `Sequencer` refers to until something is loaded. |
 | Library RAM | Static data of the library's own. Zero: every byte of RAM the library uses is inside a `SequenceBuf`, `Sequencer` or `Strip` the application declares. |
 | libgcc helpers | The compiler's run-time routines, for operations the core has no instruction for. None on a Cortex-M4. On a Cortex-M0, `__udivsi3` for 32-bit division and `__aeabi_lmul` for the builder's 64-bit duration check. |
-| memcpy, memset | From newlib-nano, emitted by the compiler for copying and clearing structures: in `Sequence::at`, the emptied slot in `Strip::remove`, the sequence the builder copies out. Which of the two the compiler emits varies by core. |
+| memcpy, memset | From newlib-nano, emitted by the compiler for copying and clearing structures: in `Sequence::at`, and in the builder when it runs on the target. Which of the two the compiler emits varies by core. |
 | build() at run time | `SequenceBuilder` is header-only, so building a sequence at run time is compiled where the application does it. `app.cpp` does it in a function of its own so it can be counted, for one capacity; each further one compiles it again. `build_const()` costs nothing here: it runs in the compiler. |
 
 The object sizes are read from the symbol table too: `app.cpp` declares one of each at file scope, under names the script looks for.

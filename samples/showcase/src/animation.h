@@ -26,7 +26,9 @@ inline constexpr uint16_t kPixels = DT_PROP(DT_ALIAS(led_strip), chain_length);
 /* What an animation draws with. main.cpp owns all three and hands them in, so
  * an animation reaches the strip only through its argument and never the
  * device, the button or the frame loop behind it. Two sequencers, because the
- * split and layered animations play two sequences at once. */
+ * split and layered animations play two sequences at once. A finite sequence on
+ * seq stays on its landing color, as the wipe does; one on seq_b is an overlay,
+ * and the frame loop takes its segment away once it has finished. */
 struct Canvas {
     stripseq::Strip&     strip;
     stripseq::Sequencer& seq;
@@ -47,11 +49,6 @@ struct Animation {
     /* Run every tick_ms while the animation is up, or never if null. */
     void (*tick)(Canvas& c, int64_t now) = nullptr;
     uint32_t tick_ms = 0;
-    /* Whether the frame loop drops segments that have finished. Only the
-     * alert wants it: a finished segment keeps painting its landing color,
-     * and the wipe rests on nothing else, so dropping its segment would leave
-     * the next wipe painting nothing. */
-    bool drops_finished = false;
 };
 
 /* In the order the button steps through them. Sized only in animations.cpp,

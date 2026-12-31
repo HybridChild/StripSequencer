@@ -259,10 +259,6 @@ The delay is stored in 1/256 ms, so a division that does not come out even leave
 
 Both setters return `false`, and change nothing, for a delay that would put the last pixel more than about 2.3 hours behind the first.
 
-### Finishing
-
-`finished(now)` is true when the segment's sequencer is playing a finite sequence and no pixel of the segment will change again. That comes a full stagger after the sequencer's own playhead reaches the end, since the last pixel is (count − 1) × `pixel_delay` behind it. A segment that is paused, never played, or driven by an endless sequence is never finished, however still it holds.
-
 ## Replacing a step of the render loop
 
 Rendering a pixel is two steps: where on the timeline does it look, and what color is there. Either can be replaced on a segment with a plain function pointer, and the rest of the machinery — segments, overlap, brightness, gamma and the hold — keeps working. `nullptr` restores the default.
@@ -347,35 +343,35 @@ constinit static Strip strip(buffer);
 
 ### Adding and removing
 
-`add(segment)` copies the segment onto the end of the list, and returns `false` if the list is full or the segment runs past the end of the strip. `remove(i)` takes out entry `i` and shifts the later ones down, and `clear()` takes out every entry, which is how an application switching animations starts the next one from an empty list; the brightness stays as it was. Up to `STRIPSEQ_MAX_SEGMENTS` segments, four by default, fit on one strip.
+`add(segment)` copies the segment onto the end of the list, and returns `false` if the list is full. Up to `STRIPSEQ_MAX_SEGMENTS` segments, four by default, fit on one strip. A segment that runs past the end of the strip is clipped to it.
+
+A segment on the strip is known by the sequencer that drives it, which your code already has a name for. `remove(seq)` takes out every segment `seq` drives and leaves the rest in order; if there are none, it does nothing. `clear()` takes out every segment, which is how an application switching animations starts the next one from an empty list; the brightness stays as it was.
 
 The list is paint order. Later segments paint over earlier ones wherever they overlap, opaquely, so the usual arrangement is a background across the whole strip first and smaller or temporary segments after it. The [alert recipe](COOKBOOK.md#the-recipes) paints three red flashes over a running breathe, and when the flashes are removed the breathe is still there, exactly where it would have been.
 
-### Finding a segment again
+### Finishing
 
-An index is a position, not a handle: `remove()` shifts everything after it. To find a segment again, ask which sequencer it is driven by, sweeping backwards so a removal never skips an entry:
-
-```cpp
-for (uint8_t i = strip.segment_count(); i > 0; --i)
-    if (strip.segment(i - 1).drives(alert_seq))
-        strip.remove(i - 1);
-```
-
-### Dropping finished segments
-
-`drop_finished(now)` removes every segment that reports [finished](#finishing), and returns how many went. It is a call in the frame loop rather than something the strip does on its own, because a finished segment still paints its landing color, and a wipe depends on that.
-
-### Resizing a segment
-
-`strip.segment(i)` returns a reference that can be assigned:
+`finished(seq, now)` is true when `seq` is playing a finite sequence and no pixel it drives on this strip will change again. That comes a full stagger after the sequencer's own playhead reaches the end, since the last pixel is (count − 1) × `pixel_delay` behind it. In the frame loop, just before `render()`, it is how a temporary overlay goes away by itself:
 
 ```cpp
-strip.segment(0) = Segment(0, kPixels / 2, seq);
+if (strip.finished(alert_seq, now()))
+    strip.remove(alert_seq);
 ```
 
-The new segment starts from the defaults, so a stagger or a replacement the old one had is set on the new one again before it is assigned.
+The strip never removes a finished segment on its own, because the segment still paints its landing color and a wipe depends on that. So make this check for each overlay that should go, and leave out what should stay: the alert can end over a wipe that has landed, and the wipe is still there.
 
-A segment holds no animation state, so replacing one costs nothing and the animation underneath does not flinch. An assigned segment that runs past the end of the strip is clipped when painted, since a reference cannot refuse it the way `add()` does. The index must be below `segment_count()` and is not checked: a slot past the count is never painted, so assigning to it changes nothing.
+A sequencer that is paused, never played, or playing an endless sequence is never finished, however still its pixels hold, and nor is one that drives nothing on the strip.
+
+### Changing a segment
+
+To move or resize a segment, or give it another stagger or function, take it out and add the one you want instead:
+
+```cpp
+strip.remove(seq);
+strip.add(Segment(0, kPixels / 2, seq));
+```
+
+A segment holds no animation state, so replacing one costs nothing and the animation carries on where it was. The new segment starts from the defaults, so set a stagger or a function on it again before adding it. It also goes on top, so if there were overlays, remove them too and add them again after it.
 
 ## Rendering and the hold
 

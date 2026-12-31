@@ -155,7 +155,11 @@ static uint32_t wipe_ticks;
 static void start_pass(Canvas& c, int64_t now, OffsetFn where) {
     c.seq.load(kWipe);   /* re-trigger: back to playhead 0 */
     c.seq.play(now);
-    c.strip.segment(0).set_offset_fn(where);
+    Segment s(0, kPixels, c.seq);
+    s.set_pixel_delay(kWipeDelayMs);
+    s.set_offset_fn(where);
+    c.strip.remove(c.seq);
+    c.strip.add(s);
 }
 
 static void wipe(Canvas& c, int64_t now) {
@@ -167,9 +171,6 @@ static void wipe(Canvas& c, int64_t now) {
 }
 
 static void show_wipe(Canvas& c, int64_t now) {
-    Segment s(0, kPixels, c.seq);
-    s.set_pixel_delay(kWipeDelayMs);
-    c.strip.add(s);
     wipe_ticks = 0;
     start_pass(c, now, nullptr);
 }
@@ -244,8 +245,8 @@ static void show_twinkle(Canvas& c, int64_t now) {
 }
 
 /* The background is seq, first in the list and so painted first; the alert is
- * seq_b, added last and painted on top. drop_finished() in the frame loop is
- * what takes the alert away again once its five flashes are done. */
+ * seq_b, added last and painted on top. The frame loop takes the alert away
+ * again once its five flashes are done. */
 static void show_alert(Canvas& c, int64_t now) {
     c.seq.load(kBackground);
     c.seq.play(now);
@@ -255,9 +256,7 @@ static void show_alert(Canvas& c, int64_t now) {
 static void raise_alert(Canvas& c, int64_t now) {
     c.seq_b.load(kAlert);
     c.seq_b.play(now);
-    for (uint8_t i = 0; i < c.strip.segment_count(); ++i)
-        if (c.strip.segment(i).drives(c.seq_b))
-            return;   /* still flashing: the load() alone restarts it */
+    c.strip.remove(c.seq_b);   /* the last one, if it is still flashing */
     c.strip.add(Segment(kAlertFirst, kAlertCount, c.seq_b));
 }
 
@@ -280,6 +279,6 @@ constexpr Animation kAnimations[] = {
     {.name = "mirrored: a replaced step 1 on one half", .show = show_mirrored},
     {.name = "twinkle: a replaced step 2 that never repeats", .show = show_twinkle},
     {.name = "alert: red flashes painted over a breathing background", .show = show_alert,
-     .tick = raise_alert, .tick_ms = kAlertEveryMs, .drops_finished = true},
+     .tick = raise_alert, .tick_ms = kAlertEveryMs},
 };
 constexpr size_t kAnimationCount = sizeof(kAnimations) / sizeof(kAnimations[0]);

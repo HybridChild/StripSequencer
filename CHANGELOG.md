@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Each sequence is stored at its own size**, so one of two steps takes 44 bytes rather than 116, or 56 rather than 152 in RGBW. The builder is told how many steps to make room for, `SequenceBuilder<2>{}`, and what it builds is a `SequenceBuf<2>`. A `Sequence` now refers to one of any size: declare constants `constexpr auto`, and pass a `Sequence` by value.
 - `STRIPSEQ_MAX_STEPS` and `CONFIG_STRIPSEQ_MAX_STEPS` are gone. `TooManySteps` counts against the builder's own capacity.
 - `Sequencer::sequence()` returns a `Sequence` by value.
+- **A segment on a strip is known by its sequencer.** `Strip::remove(seq)` takes out every segment `seq` drives, and `Strip::finished(seq, now)` says whether they are done, so an overlay can end over an animation that stays. They replace `segment()`, `segment_count()`, `remove(index)`, `drop_finished()`, `Segment::drives()` and `Segment::finished()`. In the frame loop, write `if (strip.finished(seq, now)) strip.remove(seq);` for each overlay that should go. To change a segment, remove it and add another.
+- `Strip::add()` clips a segment that runs past the end of the strip rather than refusing it, and returns `false` only when the list is full.
 
 ### Added
 

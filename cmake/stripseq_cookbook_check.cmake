@@ -18,8 +18,7 @@
 # whitespace collapsed to one space, must be a substring of cookbook.cpp
 # normalised the same way. Chunking is what lets the harness put a recipe's
 # declarations at file scope and its statements in a function; normalising is
-# what lets it indent them. A block whose first line says it is "not
-# application code" -- Strip::drop_finished's loop -- is skipped.
+# what lets it indent them.
 #
 # Everything is done with string(FIND) and string(SUBSTRING), never with lists.
 # A CMake list is a string split at semicolons, and every line of C++ has one,
@@ -77,11 +76,6 @@ if(CMAKE_SCRIPT_MODE_FILE)
         string(SUBSTRING "${_section}" 0 ${_stop} _block)
         string(SUBSTRING "${_section}" ${_stop} -1 _section)
 
-        string(FIND "${_block}" "\n" _eol)
-        string(SUBSTRING "${_block}" 0 ${_eol} _first_line)
-        if(_first_line MATCHES "not application code")
-            continue()
-        endif()
         math(EXPR _blocks "${_blocks} + 1")
 
         # A blank line is one holding only whitespace. The separator is a

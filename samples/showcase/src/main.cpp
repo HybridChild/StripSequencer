@@ -63,8 +63,8 @@ static K_WORK_DELAYABLE_DEFINE(frame_work, frame);
 
 static void frame(struct k_work*) {
     const int64_t now = k_uptime_get();   /* sampled once for the whole frame */
-    if (kAnimations[current].drops_finished)
-        strip.drop_finished(now);
+    if (strip.finished(seq_b, now))
+        strip.remove(seq_b);
     const uint32_t hold = strip.render(now);
 
     const int err = zephyr::update(strip_out, buffer);

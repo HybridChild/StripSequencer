@@ -79,11 +79,9 @@ concept pauses_with = requires(Sequencer s, T t) { s.pause(t); };
 template <typename T>
 concept reads_with = requires(const Sequencer s, T t) { s.playhead(t); };
 template <typename T>
-concept finishes_with = requires(const Segment s, T t) { s.finished(t); };
+concept finishes_with = requires(const Strip& s, const Sequencer& q, T t) { s.finished(q, t); };
 template <typename T>
 concept renders_with = requires(Strip& s, T t) { s.render(t); };
-template <typename T>
-concept drops_with = requires(Strip& s, T t) { s.drop_finished(t); };
 
 /* Whether load() compiles for an argument of type T. */
 template <typename T>
@@ -91,10 +89,10 @@ concept loads = requires(Sequencer s, T t) { s.load(static_cast<T>(t)); };
 
 template <typename T>
 constexpr bool every_call_takes = plays_with<T> && pauses_with<T> && reads_with<T> &&
-                                  finishes_with<T> && renders_with<T> && drops_with<T>;
+                                  finishes_with<T> && renders_with<T>;
 template <typename T>
 constexpr bool no_call_takes = !plays_with<T> && !pauses_with<T> && !reads_with<T> &&
-                               !finishes_with<T> && !renders_with<T> && !drops_with<T>;
+                               !finishes_with<T> && !renders_with<T>;
 
 }  // namespace
 

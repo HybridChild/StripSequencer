@@ -35,7 +35,7 @@
 #define STRIPSEQ_MAX_SEGMENTS 4     /* segments a strip can hold; sets strip size */
 #endif
 
-/* Segments are counted in uint8_t -- Strip::count_ and every segment index -- so
+/* Segments are counted in uint8_t -- Strip::count_ and every loop over it -- so
  * past 255 a count wraps before it reaches the capacity, and the strip goes on
  * writing from the first slot. Zero would be an array of nothing.
  * zephyr/Kconfig states the same range; this is the check for a build that

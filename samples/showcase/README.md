@@ -33,7 +33,7 @@ The button advances, and the last wraps round to the first. Split animations put
 | Converging | One comet on both halves with opposite delays, so both flow toward the centre. Pixels the same distance from the centre are a whole half's stagger apart, so it is not a reflection. |
 | Mirrored | The same comet, with the right half's step 1 replaced by one that counts from the far end. Now it is a reflection. |
 | Twinkle | Step 2 replaced by a function of the pixel's playhead. Time is cut into 400 ms slots, and in each a pixel sparks once at a hashed moment, or a quarter of the time not at all, so each flashes about twice a second, more than half the strip is lit at once, and the picture never repeats. Nothing is stored: the hash of pixel and slot is the whole state. A replaced step 1 cannot do this, because every pixel would replay one loop and the strip would repeat once a loop. |
-| Alert | Five red flashes every seven seconds on the 3rd to the 6th pixel, painted over a slow blue breathe that never goes fully dark. The flashes are a second, shorter segment added on top, and `drop_finished()` takes it away once they are done. |
+| Alert | Five red flashes every seven seconds on the 3rd to the 6th pixel, painted over a slow blue breathe that never goes fully dark. The flashes are a second, shorter segment added on top, and the frame loop takes it away once they are done. |
 
 The wipe, the progress bar and the alert change on a schedule of their own rather than the sequencer's, so the sample adds a tick to strip_demo's frame loop: a second work item that changes the animation and then renders at once, since the last frame may have reported `hold_forever` and stopped the loop.
 
