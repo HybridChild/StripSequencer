@@ -146,7 +146,7 @@ const int64_t clamped = p < -finite_limit_ms ? -finite_limit_ms
 return static_cast<int32_t>(clamped);
 ```
 
-Both are exact through `at()`, which is what lets them apply on every path. An endless sequence's playhead is the position modulo the loop, which is what `at()` would read it as anyway; the remainder is of the magnitude and folded back up because C++'s `%` takes the sign of the dividend ([`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §2–§3); `remainder()` is the 64-bit remainder in 32-bit pieces that §4 counted the cost of. A finite sequence's is the position clamped to 2³⁰ ms, about 12.4 days, either side of zero: everything past the end shows the landing color and everything before the start shows the start color, so a value far out stands for every value beyond it. A sequence with no steps has a loop of zero, which the remainder would divide by. `at()` answers black for it whatever it is asked, so any other loop will do, and it gets the longest the builder accepts, 2²⁹ ms.
+Both are exact through `at()`, which is what lets them apply on every path. An endless sequence's playhead is the position modulo the loop, which is what `at()` would read it as anyway; `detail::wrap()` takes the remainder of the magnitude and folds it back up, because C++'s `%` takes the sign of the dividend ([`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §2–§3), and the remainder beneath it is the 64-bit one in 32-bit pieces that §4 counted the cost of. A finite sequence's is the position clamped to 2³⁰ ms, about 12.4 days, either side of zero: everything past the end shows the landing color and everything before the start shows the start color, so a value far out stands for every value beyond it. A sequence with no steps has a loop of zero, which the remainder would divide by. `at()` answers black for it whatever it is asked, so any other loop will do, and it gets the longest the builder accepts, 2²⁹ ms.
 
 Note that the clamp is the very thing §4 called a trap. It is safe here for one reason: the difference underneath is `int64_t`, so it cannot have gone wrong before the clamp sees it. **Clamping an answer is sound exactly when the value it clamps was computed in a type that could not overflow on the way** (§11, Exercise 3 breaks that and watches the trap return).
 
@@ -251,7 +251,7 @@ The common thread: **never compare readings, compare differences, and know the l
 - **If nothing bounds it, choose:** move the origin — by whole periods for anything periodic, to a constant cap for anything that ends, at every entry into following the clock — or widen the type until the bound is the device's lifetime, and extend the narrow counter once, at the edge.
 - **Narrow the answer, not what is stored**, and only once the value being narrowed cannot have overflowed on the way.
 - **Refuse the narrow type at compile time** once the wide one is chosen; an implicit widening is silent, and it is §2's wrong order.
-- **Each transition does nothing in the state it produces**, because it reads the field the other state keeps current.
+- **A conversion between position and origin does nothing in the state it produces**, because applied a second time it takes the one for the other.
 - **Take the clock as a parameter**, and test at the edges with a reference that cannot share the bug.
 
 ---
@@ -362,27 +362,27 @@ cd "$REPO" && cmake --build build --target tests_default && ./build/tests_defaul
 ```
 TEST CASE:  a finite sequence left playing for 60 days stays on its landing color
 
-tests/sequencer.cpp:432: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
+tests/sequencer.cpp:431: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
   values: CHECK( rgb(0, 0, 0) == rgb(0, 65535, 0) )
   logged: day := 25
 
-tests/sequencer.cpp:433: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
+tests/sequencer.cpp:432: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
   values: CHECK( 1073741824 == 4294967295 )
   logged: day := 25
 
-tests/sequencer.cpp:432: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
+tests/sequencer.cpp:431: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
   values: CHECK( rgb(0, 0, 0) == rgb(0, 65535, 0) )
   logged: day := 49
 
-tests/sequencer.cpp:433: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
+tests/sequencer.cpp:432: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
   values: CHECK( 61367096 == 4294967295 )
   logged: day := 49
 
-tests/sequencer.cpp:435: ERROR: CHECK( seq.playhead(777777 + 60 * ms_per_day) == limit_ms ) is NOT correct!
+tests/sequencer.cpp:434: ERROR: CHECK( seq.playhead(777777 + 60 * ms_per_day) == limit_ms ) is NOT correct!
   values: CHECK( 889032704 == 1073741824 )
 ```
 
-Day 24 is still green and day 25 is black, its start color, holding for 2³⁰ ms: the clamp's floor, since the position underneath is now a large negative number. Day 49 is black too, 61 million ms from starting again, and day 50 is green: §3's "wipe again at 49.7", to the day. Run the whole suite and six other cases fail with it, among them the table of §8. **Revert it.**
+Day 24 is still green and day 25 is black, its start color, holding for 2³⁰ ms: the clamp's floor, since the position underneath is now a large negative number. Day 49 is black too, 61 million ms from starting again, and day 50 is green: §3's "wipe again at 49.7", to the day. Run the whole suite and five other cases fail with it, among them the table of §8. **Revert it.**
 
 **Proves:** a clamp on the answer protects nothing once the value it tests has already wrapped. The same clamp is exact when the difference underneath is computed in a type that cannot overflow.
 
@@ -399,13 +399,13 @@ cmake --build build --target tests_default && ./build/tests_default -tc='play wh
 ```
 TEST CASE:  play while playing and pause while paused change nothing
 
-tests/sequencer.cpp:281: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
+tests/sequencer.cpp:280: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
   values: CHECK( 1000 == 700 )
 
-tests/sequencer.cpp:282: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
+tests/sequencer.cpp:281: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
   values: CHECK( 1300 == 1000 )
 
-tests/sequencer.cpp:285: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
+tests/sequencer.cpp:284: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
   values: REQUIRE( 1800 == 1500 )
 ```
 
@@ -519,7 +519,7 @@ At 101 ms the widened tick has wrapped to 0, the position is 2³² ms in the pas
 
 ## 12. The model in one paragraph
 
-A position that follows a clock should be derived from it, not counted: store the reading at which the position was zero, and answer `now - origin` on every call, so there is no accumulated error, no lost frame and no update to forget. On a wrapping unsigned counter, that subtraction is done in the counter's own modular arithmetic and only then converted to signed, and the counter's wrap cancels out of it entirely; widening a reading first preserves the jump, and converting first introduces a second wrap at half the range where the subtraction is undefined. What remains is a limit on the *difference*: under half the counter's range, 24.8 days for 32-bit milliseconds. There are two ways past it. Moving the origin keeps the difference small — by whole periods for anything periodic, to a constant cap for anything that ends — but changes state while answering and must be redone at every entry into following the clock. Widening the type to 64 bits makes the limit the device's lifetime, at the cost of 64-bit arithmetic and of extending the narrow counter once at the edge, where §2's subtraction lives on. With a wide position, the code that consumes it still gets a narrow answer, and clamping or reducing that answer is exact precisely because the value underneath could not overflow on its way; and since an implicit widening of a 32-bit reading is silent, a deleted overload refuses it at compile time. Holding a position still needs a second representation, so the state is one bit choosing between two fields, and each transition must do nothing in the state it produces, because it reads the field the other state keeps current. All of it is testable in milliseconds because the clock is a parameter: ask about the edges, compare against a reference that cannot share the bug, and know whether the order of questions matters.
+A position that follows a clock should be derived from it, not counted: store the reading at which the position was zero, and answer `now - origin` on every call, so there is no accumulated error, no lost frame and no update to forget. On a wrapping unsigned counter, that subtraction is done in the counter's own modular arithmetic and only then converted to signed, and the counter's wrap cancels out of it entirely; widening a reading first preserves the jump, and converting first introduces a second wrap at half the range where the subtraction is undefined. What remains is a limit on the *difference*: under half the counter's range, 24.8 days for 32-bit milliseconds. There are two ways past it. Moving the origin keeps the difference small — by whole periods for anything periodic, to a constant cap for anything that ends — but changes state while answering and must be redone at every entry into following the clock. Widening the type to 64 bits makes the limit the device's lifetime, at the cost of 64-bit arithmetic and of extending the narrow counter once at the edge, where §2's subtraction lives on. With a wide position, the code that consumes it still gets a narrow answer, and clamping or reducing that answer is exact precisely because the value underneath could not overflow on its way; and since an implicit widening of a 32-bit reading is silent, a deleted overload refuses it at compile time. Holding a position still needs a second representation, so one field holds either the origin or the position, one bit says which, and the conversion between them must do nothing in the state it produces, because applied a second time it takes the one for the other. All of it is testable in milliseconds because the clock is a parameter: ask about the edges, compare against a reference that cannot share the bug, and know whether the order of questions matters.
 
 ## 13. Where to go next
 

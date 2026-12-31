@@ -270,7 +270,7 @@ cmake --build build --target tests_default
 It does not build. The `static_assert` at the end of `tests/color.cpp` evaluates `hsv(0x8000, …)` at compile time, and cyan is no longer exact:
 
 ```
-tests/color.cpp:178:15: error: static assertion failed due to requirement 'Color::hsv(32768, 255, 255).b == 65535'
+tests/color.cpp:165:15: error: static assertion failed due to requirement 'Color::hsv(32768, 255, 255).b == 65535'
 ```
 
 Comment that `static_assert` out, build again, and run the `hsv` cases:
@@ -281,15 +281,15 @@ cmake --build build --target tests_default && ./build/tests_default -tc='hsv*'
 
 ```
 TEST CASE:  hsv is continuous at the sextant boundaries
-tests/color.cpp:138: ERROR: CHECK( worst <= bound ) is NOT correct!
+tests/color.cpp:125: ERROR: CHECK( worst <= bound ) is NOT correct!
   values: CHECK( 15 <= 7 )
   logged: sat := 255
           val := 255
 …
 TEST CASE:  hsv lands on the primaries at the sextant starts it can reach exactly
-tests/color.cpp:163: ERROR: CHECK( Color::hsv(0x8000, 255, 255) == Color::rgb(0, 65535, 65535) ) is NOT correct!
+tests/color.cpp:150: ERROR: CHECK( Color::hsv(0x8000, 255, 255) == Color::rgb(0, 65535, 65535) ) is NOT correct!
   values: CHECK( rgb(0, 65535, 65532) == rgb(0, 65535, 65535) )
-[doctest] test cases:     4 |     2 passed | 2 failed | 105 skipped
+[doctest] test cases:     4 |     2 passed | 2 failed | … skipped
 ```
 
 **Revert both edits.** Six sextants of 10923 hues are 65538 hues, two more than exist, so the last sextant is cut short and blue is still at 15 when the wheel wraps back to red: a jump of 15 where the sweep allows 7, once per revolution of a rainbow. Away from the seams every color is within a few steps of where it should be.
@@ -307,8 +307,8 @@ cmake --build build --target tests_default && ./build/tests_default -tc='to_byte
 ```
 
 ```
-[doctest] test cases:    5 |    2 passed |   3 failed | 104 skipped
-[doctest] assertions: 1821 | 1040 passed | 781 failed |
+[doctest] test cases:    4 |    1 passed |   3 failed | … skipped
+[doctest] assertions: 1818 | 1037 passed | 781 failed |
 ```
 
 **Revert it.** The `static_assert` in `src/color.cpp` still passes — 0 and 255 are right either way — so the only thing that notices is the test computing its expectation in `double`, a different method that meets the same definition.

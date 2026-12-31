@@ -115,6 +115,8 @@ Four, on the host. Two need a network the first time.
 
 *Demonstrates §2: module mode, then config mode.*
 
+This one needs doctest installed, as `brew install doctest` does on a Mac; `/opt/homebrew` below is where Homebrew puts it.
+
 ```sh
 cmake -S . -B /tmp/dbg --debug-find-pkg=doctest 2>&1 | head -12
 ```

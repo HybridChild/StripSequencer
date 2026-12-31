@@ -233,9 +233,9 @@ int stripseq_next() { static int x = stripseq_counter(); return x; }
 ```
 
 ```
-error: cortex-m4: sequence.cpp.obj calls stripseq_counter(), which is not on the allowlist
 error: cortex-m4: sequence.cpp.obj calls __cxa_guard_acquire, which is not on the allowlist
 error: cortex-m4: sequence.cpp.obj calls __cxa_guard_release, which is not on the allowlist
+error: cortex-m4: sequence.cpp.obj calls stripseq_counter(), which is not on the allowlist
 error: cortex-m4: sequence.cpp.obj has a guard variable for stripseq_next()::x, a static initialised on first use
 ```
 
@@ -377,10 +377,13 @@ bool stripseq_newer(StripseqVersion a, StripseqVersion b) { return a > b; }
 ```
 
 ```
-src/segment.cpp:128:5: error: cannot default 'operator<=>' because type 'std::strong_ordering' was not found; include <compare>
+CMake Error at cmake/stripseq_compile_fail.cmake:70 (message):
+  settings.cpp must link with STRIPSEQ_PROBE=0 …, and does not:
+  …
+  src/segment.cpp:128:5: error: cannot default 'operator<=>' because type 'std::strong_ordering' was not found; include <compare>
 ```
 
-The host fails too: no header was written, and `<=>` needs one even where every header exists. Do what the error says and add `#include <compare>` at the top of the file, then run both again:
+It stops before the build proper, because one of the checks that run when CMake configures compiles the library's sources ([`testing-guide.md`](testing-guide.md) §7). The host fails too: no header was written, and `<=>` needs one even where every header exists. Do what the error says and add `#include <compare>` at the top of the file, then run both again:
 
 ```sh
 ./scripts/build.sh && echo "host: fine"
