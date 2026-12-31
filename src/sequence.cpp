@@ -89,7 +89,7 @@ Sample Sequence::at(int32_t playhead_ms) const {
     const detail::Step& step = steps_[i];
     const uint32_t end = begin + step.duration_ms;
 
-    if (step.transition == Transition::Step)
+    if (step.hold)
         return Sample{step.color, end - local};
 
     const Color from = i == 0 ? before_first : steps_[i - 1].color;

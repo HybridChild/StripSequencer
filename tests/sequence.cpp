@@ -363,7 +363,6 @@ TEST_CASE("ease() is the curve at() applies") {
     }
 }
 
-static_assert(ease(Transition::Step, 1234) == 1234);
 static_assert(ease(Transition::EaseIn, 32768) == 16384);
 
 TEST_CASE("a fade longer than a minute stays monotonic and reaches its target") {
@@ -415,11 +414,9 @@ TEST_CASE("TooManySteps, counted against the builder's own capacity") {
     check_capacity<255>();   /* the most a uint8_t counts, where a count could wrap */
 }
 
-TEST_CASE("ZeroDurationFade: a Step may be instant, a fade may not") {
+TEST_CASE("ZeroDurationFade: a hold may be instant, a fade may not") {
     /* Finite, so that the loop's own length is not the question here. */
     CHECK(error_of(SequenceBuilder<1>{}.hold(colors::red, 0).repeat(1)) == Error::None);
-    CHECK(error_of(SequenceBuilder<1>{}.fade_to(colors::red, 0, Transition::Step).repeat(1)) ==
-          Error::None);
 
     for (Transition kind : {Transition::Linear, Transition::EaseIn,
                             Transition::EaseOut, Transition::EaseInOut}) {

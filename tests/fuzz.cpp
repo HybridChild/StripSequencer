@@ -117,24 +117,31 @@ constexpr uint8_t capacity = 8;
  * which a Sequence will not show, and so is also what expect() reads to work
  * out independently what at() should answer. */
 struct Model {
-    detail::Step steps[capacity] = {};
-    size_t       count = 0;
-    uint16_t     repeats = 0;
-    bool         start_set = false;
-    bool         landing_set = false;
-    Color        start = colors::black;
-    Color        landing = colors::black;
-    Error        error = Error::None;
+    /* No curve: expect() bounds a fade by its two ends, whichever it follows. */
+    struct Step {
+        Color    color;
+        uint32_t duration_ms;
+        bool     fade;
+    };
 
-    void add(Color c, uint32_t ms, Transition t) {
+    Step     steps[capacity] = {};
+    size_t   count = 0;
+    uint16_t repeats = 0;
+    bool     start_set = false;
+    bool     landing_set = false;
+    Color    start = colors::black;
+    Color    landing = colors::black;
+    Error    error = Error::None;
+
+    void add(Color c, uint32_t ms, bool fade) {
         if (error != Error::None)
             return;
-        if (ms == 0 && t != Transition::Step)
+        if (fade && ms == 0)
             error = Error::ZeroDurationFade;
         else if (count == capacity)
             error = Error::TooManySteps;
         else
-            steps[count++] = detail::Step{c, t, ms};
+            steps[count++] = Step{c, ms, fade};
     }
 
     int64_t loop() const {
@@ -187,16 +194,16 @@ void draw_calls(Bytes& in, SequenceBuilder<capacity>& b, Model& m) {
         case Call::FadeTo: {
             const Color c = draw_color(in);
             const uint32_t ms = draw_duration(in);
-            const auto t = static_cast<Transition>(in.pick(5));
+            const auto t = static_cast<Transition>(in.pick(4));
             b.fade_to(c, ms, t);
-            m.add(c, ms, t);
+            m.add(c, ms, true);
             break;
         }
         case Call::Hold: {
             const Color c = draw_color(in);
             const uint32_t ms = draw_duration(in);
             b.hold(c, ms);
-            m.add(c, ms, Transition::Step);
+            m.add(c, ms, false);
             break;
         }
         case Call::Repeat: {
@@ -275,10 +282,10 @@ Expected expect(const Model& m, int32_t playhead) {
         begin += m.steps[i].duration_ms;
         ++i;
     }
-    const detail::Step& step = m.steps[i];
+    const Model::Step& step = m.steps[i];
     const int64_t end = begin + step.duration_ms;
 
-    if (step.transition == Transition::Step)
+    if (!step.fade)
         return Expected{false, step.color, {}, static_cast<uint32_t>(end - local), false, 0};
 
     const Color from = i == 0 ? before_first : m.steps[i - 1].color;

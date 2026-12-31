@@ -51,17 +51,16 @@ The `SequenceBuf` has to outlive every `Sequence` made from it, and one that wou
 
 ### Steps and transitions
 
-`fade_to(color, ms, transition)` adds a step that arrives at `color` by the end of `ms`, starting from wherever the previous step ended. The transition defaults to `Transition::Linear`. `hold(color, ms)` is shorthand for `fade_to(color, ms, Transition::Step)`.
+`fade_to(color, ms, transition)` adds a step that arrives at `color` by the end of `ms`, starting from wherever the previous step ended. `hold(color, ms)` adds one that jumps to `color` at its start and stays there. The transition is the curve the fade follows, `Transition::Linear` unless you name another:
 
 | Transition | Over the step |
 | --- | --- |
-| `Step` | Jumps to the color at the start of the step and holds it. |
 | `Linear` | Blends evenly from the previous color. |
 | `EaseIn` | Starts slowly and accelerates: *t*². |
 | `EaseOut` | Starts quickly and decelerates: 1 − (1 − *t*)². |
 | `EaseInOut` | Slow at both ends: `EaseIn` for the first half and `EaseOut` for the second, each at double speed. |
 
-All five are integer arithmetic on a 16-bit fraction, exact at both ends and monotonic, so a slow breathe never ticks at a step boundary. The blend covers every channel, white included.
+All four are integer arithmetic on a 16-bit fraction, exact at both ends and monotonic, so a slow breathe never ticks at a step boundary. The blend covers every channel, white included.
 
 ### Instant steps
 
@@ -134,7 +133,7 @@ Which to call depends on where the values come from: `build_const()` compiles wh
 | --- | --- |
 | `NoSteps` | A sequence needs at least one step. |
 | `TooManySteps` | No more steps than the builder has room for. |
-| `ZeroDurationFade` | Only a `Step` transition may last 0 ms. |
+| `ZeroDurationFade` | A fade needs some time to fade over; only a `hold` may last 0 ms. |
 | `ZeroRepeatCount` | `repeat(0)` is not a way to say forever; leaving `repeat()` out is. |
 | `LandingColorOnEndless` | An endless sequence never lands. |
 | `StartColorOnEndless` | An endless sequence's negative playheads wrap, so nothing is before it. |
