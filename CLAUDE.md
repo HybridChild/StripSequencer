@@ -21,7 +21,7 @@ Each fact has one home. Correct it there, and point to it from everywhere else, 
 | The comment beside a declaration or definition | Its contract, and the reasons that concern it alone | changing it |
 | The comments in `CMakeLists.txt`, `cmake/`, `zephyr/`, and a sample's overlay and `prj.conf` | Why the build and the board are set up this way, and what was verified against the driver source | changing them, or deriving a driver's behavior again |
 | [`samples/strip_demo/README.md`](samples/strip_demo/README.md) | The boards, and the order to look in when the hardware disagrees with the host | working at the bench |
-| [`reports/`](reports/), [`samples/frame_cost/`](samples/frame_cost/README.md) | Flash and object sizes for each release; cycles per frame, measured on the bench | making a claim about size or speed |
+| [`reports/`](reports/) | Flash and object sizes for each release, and the cycles a frame takes, measured on the bench | making a claim about size or speed |
 | [`README.md`](README.md) | What the library is for, one complete example, the settings, headline numbers | |
 | [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes, under `[Unreleased]` until a release | finishing a user-visible change |
 
@@ -49,9 +49,10 @@ scripts/cross-check.sh                         # bare-metal Cortex-M0 and M4
 scripts/twister.sh                             # Zephyr; ZEPHYR_WORKSPACE points it at a workspace
 scripts/ci-local                               # all of the above as CI runs it, and the sanitizers; or name the steps
 tools/footprint/footprint.sh                   # flash and object sizes
+tools/frame_cost/frame_cost.sh                 # cycles per frame, on the board attached; -b names another
 ```
 
-The figures in README.md are copied by hand from the footprint report, so a change that moves them reruns the tool and updates both.
+The figures in README.md are copied by hand from the reports, so a change that moves them reruns the tool and updates both.
 
 ## Writing code against the API
 

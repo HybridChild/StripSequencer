@@ -126,7 +126,7 @@ If the two differ, the program does not link. An undefined `stripseq::rgbw_4_seg
 
 The flash figures are for a program that uses the whole API, built with GCC 16.2 at `-Os`. A Cortex-M0 also needs up to 330 B of the compiler's own routines, mostly for division, which many programs link already. The [footprint report](reports/footprint-0.2.0.md) has the details. Nothing but the buffer grows with the length of the strip.
 
-Drawing 60 pixels takes tens of microseconds on a Cortex-M7 at 480 MHz. [`samples/frame_cost`](samples/frame_cost/README.md) measures it on any board with the Cortex-M cycle counter, which a Cortex-M0 does not have.
+Drawing 60 pixels takes tens of microseconds on a Cortex-M7 at 480 MHz. [`tools/frame_cost`](tools/frame_cost/README.md) measures it.
 
 ## Documentation
 
@@ -142,7 +142,6 @@ The samples are Zephyr applications:
 - **[`strip_demo`](samples/strip_demo/README.md)** - A check of a new board and strip, one stage at a time
 - **[`showcase`](samples/showcase/README.md)** - Eleven animations, one for each press of a button
 - **[`flame`](samples/flame/README.md)** - A fire, drawn by a function
-- **[`frame_cost`](samples/frame_cost/README.md)** - What drawing a frame costs, in CPU cycles
 
 ## Building and testing
 

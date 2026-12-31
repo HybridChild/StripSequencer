@@ -5,13 +5,14 @@
 #   [sample] [-b board] [--rgb] [-p] [anything else]
 #
 # The sample is the one word that is not a flag, and may come anywhere among
-# the flags. -b names the board as west build's own -b does. They default to
+# the flags. tools/frame_cost, the one Zephyr application that is no sample, is
+# named the same way. -b names the board as west build's own -b does. They default to
 # the bring-up sample on the bench board. The first argument that is none of
 # these stops the parse and is left in "$@" for the caller, -- and all after it
 # included.
 #
-# Sets SAMPLE, BOARD, WHITE (y or n), PRISTINE (auto or always) and BUILD_DIR,
-# and expects REPO to be set. The tree is build-zephyr-<sample>-<board>, with
+# Sets SAMPLE, SAMPLE_DIR, BOARD, WHITE (y or n), PRISTINE (auto or always) and
+# BUILD_DIR, and expects REPO to be set. The tree is build-zephyr-<sample>-<board>, with
 # -rgb appended for the white channel off, for every sample alike, so a tree's
 # name says exactly what is in it. A board's qualifiers keep their slashes out
 # of the name as underscores.
@@ -42,7 +43,7 @@ while [[ $# -gt 0 ]]; do
             echo "Two samples named: '$SAMPLE' and '$1'." >&2
             exit 1
         fi
-        if [[ ! -d "$REPO/samples/$1" ]]; then
+        if [[ ! -f "$REPO/samples/$1/sample.yaml" && "$1" != frame_cost ]]; then
             echo "No sample '$1' under samples/." >&2
             exit 1
         fi
@@ -52,6 +53,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 SAMPLE="${SAMPLE:-strip_demo}"
+SAMPLE_DIR="$REPO/samples/$SAMPLE"
+if [[ "$SAMPLE" == frame_cost ]]; then
+    SAMPLE_DIR="$REPO/tools/frame_cost"
+fi
 
 BUILD_DIR="$REPO/build-zephyr-$SAMPLE-${BOARD//\//_}"
 # An if, never `[[ ]] &&`: as the file's last command, a false test would be

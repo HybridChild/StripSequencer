@@ -5,12 +5,15 @@
  */
 
 /* What one frame costs: Strip::render() over a 60-pixel strip, in CPU cycles,
- * for the scenarios described in this sample's README.md, printed once at
- * boot.
+ * for the scenarios described in this tool's README.md, printed once at boot as
+ * a section of a report.
  *
- * Cycles come from the DWT cycle counter through Zephyr's timing API, so they
- * are the core's own clock and include every wait state and cache miss. Each
- * scenario renders the same instant many times: the first call runs with
+ * Cycles come from Zephyr's timing API. On a core with a DWT unit, such as a
+ * Cortex-M7, that is its cycle counter. A Cortex-M0 has none, and the API reads
+ * SysTick instead, which counts the same clock. Either way the figures include
+ * every wait state and cache miss.
+ *
+ * Each scenario renders the same instant many times: the first call runs with
  * whatever the caches held, the rest with the library's code and tables warm,
  * which is how a frame loop runs it. Interrupts are locked around each call,
  * so a tick never lands inside a measurement.
@@ -22,6 +25,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/timing/timing.h>
+#include <zephyr/version.h>
 
 #include <stripseq/stripseq.h>
 
@@ -180,9 +184,12 @@ int main() {
     const uint32_t mhz = static_cast<uint32_t>(timing_freq_get_mhz());
     const uint32_t overhead = overhead_cycles();
 
-    printk("frame_cost: %u pixels, %s, %u MHz\n",
-           static_cast<unsigned>(kPixels), STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB",
-           static_cast<unsigned>(mhz));
+    /* The compiler and the clock decide most of the figures, so they are never
+     * shown without them. */
+    printk("## %s, %s\n\n%u MHz, GCC %s at %s, Zephyr %s\n\n", CONFIG_BOARD,
+           STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB", static_cast<unsigned>(mhz), __VERSION__,
+           IS_ENABLED(CONFIG_SIZE_OPTIMIZATIONS) ? "-Os" : "another level than -Os",
+           KERNEL_VERSION_STRING);
     printk("| Scenario | First call | Warm, least | Warm, most | Per pixel | Warm, us |\n");
     printk("| --- | --: | --: | --: | --: | --: |\n");
 
