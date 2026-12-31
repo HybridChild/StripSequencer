@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Segment: the per-pixel loop, the stagger, and the finished() question. */
+/* Segment: the per-pixel loop, the stagger, and whether it has finished. */
 
 #include "stripseq/segment.h"
 
@@ -69,23 +69,26 @@ bool Segment::set_pixel_delay_q8(int32_t ms_q8) {
 void Segment::set_offset_fn(OffsetFn fn) { where_ = fn; }
 void Segment::set_color_fn(ColorFn fn) { what_ = fn; }
 
-bool Segment::finished(int64_t now_ms) const {
+bool Segment::finished(uint16_t pixel_count, int64_t now_ms) const {
     /* Asked before any pixel. When the sequencer is not playing, paint reports
      * hold_forever, and finished() must not mistake that stillness for
-     * landing. A segment with no sequencer is not playing anything. */
-    if (sequencer_ == nullptr || !sequencer_->playing() ||
-        sequencer_->sequence().total_duration_ms() == hold_forever)
+     * landing. */
+    if (!sequencer_->playing() || sequencer_->sequence().total_duration_ms() == hold_forever)
         return false;
 
     const int32_t playhead = sequencer_->playhead(now_ms);
-    for (uint16_t i = 0; i < count_; ++i)
+    const uint16_t shown = visible(pixel_count);
+    for (uint16_t i = 0; i < shown; ++i)
         if (sample(playhead, i).hold_ms != hold_forever)
             return false;
     return true;
 }
 
-bool Segment::drives(const Sequencer& seq) const {
-    return sequencer_ == &seq;
+uint16_t Segment::visible(uint16_t pixel_count) const {
+    if (first_ >= pixel_count)
+        return 0;   /* before the subtraction, which would wrap */
+    const uint16_t room = static_cast<uint16_t>(pixel_count - first_);
+    return count_ < room ? count_ : room;
 }
 
 Sample Segment::sample(int32_t playhead_ms, uint16_t index) const {
@@ -108,11 +111,9 @@ Sample Segment::sample(int32_t playhead_ms, uint16_t index) const {
 
 uint32_t Segment::paint(uint8_t* buffer, uint16_t pixel_count, uint8_t brightness,
                         int64_t now_ms) const {
-    if (sequencer_ == nullptr || first_ >= pixel_count)
+    const uint16_t shown = visible(pixel_count);
+    if (sequencer_ == nullptr || shown == 0)
         return hold_forever;
-
-    const uint16_t room = static_cast<uint16_t>(pixel_count - first_);
-    const uint16_t visible = count_ < room ? count_ : room;
 
     const int32_t playhead = sequencer_->playhead(now_ms);
     uint8_t* out = buffer + size_t{first_} * Strip::bytes_per_pixel;
@@ -120,7 +121,7 @@ uint32_t Segment::paint(uint8_t* buffer, uint16_t pixel_count, uint8_t brightnes
 
     /* Every pixel is painted, so a hold of 0 cannot end the loop early; the
      * fold is one comparison on work being done regardless. */
-    for (uint16_t i = 0; i < visible; ++i, out += Strip::bytes_per_pixel) {
+    for (uint16_t i = 0; i < shown; ++i, out += Strip::bytes_per_pixel) {
         const Sample s = sample(playhead, i);
         to_bytes(s.color, brightness, out);
         if (s.hold_ms < hold)

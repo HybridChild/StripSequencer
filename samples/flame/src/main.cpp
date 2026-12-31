@@ -60,9 +60,9 @@ static void frame(struct k_work*) {
         k_work_reschedule(&frame_work, K_MSEC(hold ? hold : kFramePeriodMs));
 }
 
-/* The fire keeps burning through a change: only the segment's ColorFn and the
- * strip's brightness are swapped, and the sequencer's playhead runs on, so
- * the flame's shape carries straight over into the new colors. After the
+/* The fire keeps burning through a change: the segment is replaced by one with
+ * the next ColorFn, and the sequencer's playhead runs on underneath, so the
+ * flame's shape carries straight over into the new colors. After the
  * fires come the swatches, which hold forever, so a change renders at once
  * rather than waiting on a frame that is not coming. */
 static constexpr size_t kShowCount = kFlameCount + kSwatchCount;
@@ -74,7 +74,10 @@ static const Flame& entry(size_t which) {
 
 static void show(size_t which) {
     current = which;
-    strip.segment(0).set_color_fn(entry(current).draw);
+    Segment s(0, kPixels, seq);
+    s.set_color_fn(entry(current).draw);
+    strip.remove(seq);
+    strip.add(s);
     strip.set_brightness(entry(current).brightness);
     printk("%s %u/%u: %s\n", current < kFlameCount ? "fire" : "swatch",
            static_cast<unsigned>(current + 1), static_cast<unsigned>(kShowCount),
@@ -122,7 +125,6 @@ int main() {
      * the playhead it hands flame() counts milliseconds since play(). */
     seq.load(timebase);
     seq.play(k_uptime_get());
-    strip.add(Segment(0, kPixels, seq));
     show(0);
     return 0;
 }

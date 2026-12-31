@@ -191,10 +191,10 @@ diff /tmp/sym_default.txt /tmp/sym_rgbw.txt && echo "identical: $(wc -l < /tmp/s
 ```
 
 ```
-identical:       36 symbols
+identical:       32 symbols
 ```
 
-Two libraries that disagree about the size of `Color`, `Step`, `Sample`, `Sequence` and `Segment` export exactly the same 36 names. The `-u` folds the names that appear more than once: a constructor is emitted twice under one demangled name, and an inline function used by several objects is defined in each of them.
+Two libraries that disagree about the size of `Color`, `Step`, `Sample`, `Sequence` and `Segment` export exactly the same 32 names. The `-u` folds the names that appear more than once: a constructor is emitted twice under one demangled name, and an inline function used by several objects is defined in each of them.
 
 **Proves:** there is no link-time check to fall back on. If the definitions do not reach both sides, nothing downstream will tell you — which is the entire justification for §7.
 

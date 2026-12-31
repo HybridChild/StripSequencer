@@ -1,11 +1,12 @@
 /* Strip: the segment list, the frame, and the hold folded across both.
  *
  * The cases are grouped by what the strip promises. The list is paint order,
- * and add() refuses a segment that would run past the buffer while a segment
- * assigned in place is clipped to it. Rendering is a pure function of the
- * segments and the time handed in, so the same frame comes out however the
- * strip got there. Later segments win where they overlap. And drop_finished()
- * removes exactly what has finished, however the list shifts underneath it.
+ * and remove() takes out everything its sequencer drives and nothing else. A
+ * segment that runs past the buffer is clipped to it. Rendering is a pure
+ * function of the segments and the time handed in, so the same frame comes out
+ * however the strip got there. Later segments win where they overlap. And
+ * finished() speaks for one sequencer's segments, so an overlay can end over an
+ * animation that stays.
  */
 
 #include <doctest/doctest.h>
@@ -41,11 +42,9 @@ constexpr auto breathe = SequenceBuilder<2>{}
                                  .fade_to(colors::black, 1000)
                                  .build_const();
 
-/* Finite overlays of two lengths, landing on green. */
-constexpr auto short_flash =
+/* Finite, and over after 100 ms. */
+constexpr auto flash =
     SequenceBuilder<1>{}.hold(colors::green, 100).landing_color(colors::green).repeat(1).build_const();
-constexpr auto long_flash =
-    SequenceBuilder<1>{}.hold(colors::green, 300).landing_color(colors::green).repeat(1).build_const();
 
 }  // namespace
 
@@ -58,30 +57,59 @@ TEST_CASE("an empty strip renders black and holds forever") {
     for (uint8_t& b : buffer)
         b = 0xEE;
     Strip strip(buffer);
-    CHECK(strip.segment_count() == 0);
     CHECK(strip.brightness() == 255);
     CHECK(strip.render(0) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
 }
 
-TEST_CASE("add appends up to capacity, and remove shifts the rest down") {
+TEST_CASE("add takes segments up to capacity, and remove makes room again") {
     uint8_t buffer[kBytes];
     Strip strip(buffer);
-    Sequencer seqs[STRIPSEQ_MAX_SEGMENTS + 1];
+    CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
 
+    Sequencer seqs[STRIPSEQ_MAX_SEGMENTS + 1];
     for (uint8_t i = 0; i < STRIPSEQ_MAX_SEGMENTS; ++i)
         CHECK(strip.add(Segment(0, kPixels, seqs[i])));
-    CHECK(strip.segment_count() == STRIPSEQ_MAX_SEGMENTS);
     CHECK_FALSE(strip.add(Segment(0, kPixels, seqs[STRIPSEQ_MAX_SEGMENTS])));
-    CHECK(strip.segment_count() == STRIPSEQ_MAX_SEGMENTS);
 
-    CHECK_FALSE(strip.remove(STRIPSEQ_MAX_SEGMENTS));
-    CHECK(strip.remove(0));
-    CHECK(strip.segment_count() == STRIPSEQ_MAX_SEGMENTS - 1);
-    for (uint8_t i = 0; i < strip.segment_count(); ++i)
-        CHECK(strip.segment(i).drives(seqs[i + 1]));
+    strip.remove(seqs[STRIPSEQ_MAX_SEGMENTS]);   /* the one refused, so not there */
+    CHECK(free_slots(strip) == 0);
+    strip.remove(seqs[0]);
+    CHECK(free_slots(strip) == 1);
+    strip.remove(seqs[0]);                       /* already gone */
+    CHECK(free_slots(strip) == 1);
 }
+
+#if STRIPSEQ_MAX_SEGMENTS >= 4
+TEST_CASE("remove takes every segment its sequencer drives, and keeps the rest in order") {
+    constexpr auto green = SequenceBuilder<1>{}.hold(colors::green, 1000).build_const();
+    constexpr auto blue = SequenceBuilder<1>{}.hold(colors::blue, 1000).build_const();
+    Sequencer shared;
+    Sequencer lower;
+    Sequencer upper;
+    shared.load(red);
+    lower.load(green);
+    upper.load(blue);
+
+    /* The two that go are first and third, so one that stays moves down one
+     * place and the other two. */
+    uint8_t buffer[kBytes];
+    Strip strip(buffer);
+    REQUIRE(strip.add(Segment(0, kPixels, shared)));
+    REQUIRE(strip.add(Segment(0, 6, lower)));
+    REQUIRE(strip.add(Segment(4, 2, shared)));
+    REQUIRE(strip.add(Segment(3, 4, upper)));
+
+    strip.remove(shared);
+    CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS - 2);
+    strip.render(0);
+    for (uint16_t i = 0; i < kPixels; ++i) {
+        CAPTURE(i);
+        CHECK(shows(buffer, i, i < 3 ? colors::green : i < 7 ? colors::blue : colors::black));
+    }
+}
+#endif
 
 TEST_CASE("clear empties a full list, keeps the brightness, and frees every slot") {
     uint8_t buffer[kBytes];
@@ -97,29 +125,14 @@ TEST_CASE("clear empties a full list, keeps the brightness, and frees every slot
     strip.set_brightness(100);
     strip.clear();
 
-    CHECK(strip.segment_count() == 0);
+    CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
     CHECK(strip.brightness() == 100);
     CHECK(strip.render(0) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
 
-    for (uint8_t i = 0; i < STRIPSEQ_MAX_SEGMENTS; ++i)
-        CHECK(strip.add(Segment(0, kPixels, seqs[i])));
-
-    Strip empty(buffer);
-    empty.clear();   /* nothing to remove is not an error */
-    CHECK(empty.segment_count() == 0);
-}
-
-TEST_CASE("add refuses a segment that runs past the end of the strip") {
-    uint8_t buffer[kBytes];
-    Strip strip(buffer);
-    Sequencer seq;
-    CHECK(strip.add(Segment(6, 4, seq)));       /* exactly to the end */
-    CHECK_FALSE(strip.add(Segment(6, 5, seq)));
-    CHECK_FALSE(strip.add(Segment(10, 1, seq)));
-    CHECK_FALSE(strip.add(Segment(65535, 2, seq)));   /* ends at 65537, which a uint16_t sum wraps to 1 */
-    CHECK(strip.segment_count() == 1);
+    strip.clear();   /* nothing to remove is not an error */
+    CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);
 }
 
 TEST_CASE("a default-constructed segment in the list paints nothing") {
@@ -129,14 +142,13 @@ TEST_CASE("a default-constructed segment in the list paints nothing") {
     CHECK(strip.render(0) == hold_forever);
     for (uint16_t i = 0; i < kPixels; ++i)
         CHECK(shows(buffer, i, colors::black));
-    CHECK(strip.drop_finished(0) == 0);
 }
 
 /* ------------------------------------------------------------------------ */
-/* Clipping a segment assigned in place                                      */
+/* Clipping                                                                  */
 /* ------------------------------------------------------------------------ */
 
-TEST_CASE("a segment assigned past the end paints its visible part only") {
+TEST_CASE("a segment that runs past the end paints its visible part only") {
     /* Bytes after the buffer, to catch a write past it. A struct of byte
      * arrays has no padding, so the guard sits directly behind the pixels. */
     struct {
@@ -150,7 +162,6 @@ TEST_CASE("a segment assigned past the end paints its visible part only") {
     Sequencer seq;
     seq.load(red_then_blue);
     seq.play(0);
-    REQUIRE(strip.add(Segment(0, 1, seq)));
 
     SUBCASE("overhanging: the visible pixels paint, and only they set the hold") {
         /* Pixel i looks 100 i ms ahead. At 50 ms the four visible pixels, at
@@ -158,7 +169,7 @@ TEST_CASE("a segment assigned past the end paints its visible part only") {
          * sooner, the last of them at 750 in 250 ms. */
         Segment overhanging(6, 8, seq);
         REQUIRE(overhanging.set_pixel_delay(-100));
-        strip.segment(0) = overhanging;
+        REQUIRE(strip.add(overhanging));
 
         CHECK(strip.render(50) == 650);
         for (uint16_t i = 0; i < 6; ++i)
@@ -168,13 +179,15 @@ TEST_CASE("a segment assigned past the end paints its visible part only") {
     }
     SUBCASE("wholly off the strip: nothing painted, and no reason to come back") {
         /* Starting at the end leaves no room. Starting past it is the case
-         * that needs refusing: pixel_count - first wraps in uint16_t, and the
-         * room it computes would aim the writes into the guard. */
+         * that needs care: pixel_count - first wraps in uint16_t, and the room
+         * it computes would aim the writes into the guard. The last one ends at
+         * 65538, which a uint16_t sum wraps to 2, back on the strip. */
         seq.load(breathe);
         seq.play(0);
-        for (uint16_t first : {kPixels, uint16_t{kPixels + 1}}) {
+        for (uint16_t first : {kPixels, uint16_t{kPixels + 1}, uint16_t{65535}}) {
             CAPTURE(first);
-            strip.segment(0) = Segment(first, 3, seq);
+            strip.remove(seq);
+            REQUIRE(strip.add(Segment(first, 3, seq)));
             CHECK(strip.render(500) == hold_forever);
             for (uint16_t i = 0; i < kPixels; ++i)
                 CHECK(shows(memory.pixels, i, colors::black));
@@ -289,7 +302,7 @@ TEST_CASE("rendering is stateless: the same segments and time give the same fram
     direct.set_brightness(100);
 
     /* Built the long way round: rendered at other times, a segment added and
-     * removed, the brightness changed twice, a segment replaced in place. */
+     * removed, the brightness changed twice, a segment replaced. */
     uint8_t b[kBytes];
     Strip roundabout(b);
     roundabout.set_brightness(7);
@@ -298,9 +311,10 @@ TEST_CASE("rendering is stateless: the same segments and time give the same fram
     roundabout.render(17);
     REQUIRE(roundabout.add(Segment(0, kPixels, spare)));
     roundabout.render(800);
-    REQUIRE(roundabout.remove(1));
-    REQUIRE(roundabout.add(Segment(0, 1, spare)));
-    roundabout.segment(1) = overlay;
+    roundabout.remove(spare);
+    REQUIRE(roundabout.add(Segment(0, 1, over)));
+    roundabout.remove(over);
+    REQUIRE(roundabout.add(overlay));
     roundabout.set_brightness(100);
     roundabout.render(123456);
 
@@ -313,33 +327,119 @@ TEST_CASE("rendering is stateless: the same segments and time give the same fram
 }
 
 /* ------------------------------------------------------------------------ */
-/* Removing segments                                                         */
+/* Finishing                                                                 */
 /* ------------------------------------------------------------------------ */
 
-TEST_CASE("drop_finished removes overlays that finish out of order") {
-    /* The one added first finishes last, so the earlier index goes second. */
-    Sequencer first;
-    Sequencer second;
-    first.load(long_flash);
-    second.load(short_flash);
-    first.play(0);
-    second.play(0);
+TEST_CASE("an alert ends over a landed wipe without blanking it") {
+    /* Both are finite and both finish. Only the alert is removed, because the
+     * strip answers for one sequencer at a time. */
+    constexpr auto wipe = SequenceBuilder<1>{}
+                              .start_color(colors::black)
+                              .fade_to(colors::green, 200)
+                              .landing_color(colors::green)
+                              .repeat(1)
+                              .build_const();
+    constexpr auto alert =
+        SequenceBuilder<2>{}.hold(colors::red, 100).hold(colors::black, 100).repeat(3).build_const();
+
+    Sequencer wipe_seq;
+    Sequencer alert_seq;
+    wipe_seq.load(wipe);
+    wipe_seq.play(0);
 
     uint8_t buffer[kBytes];
     Strip strip(buffer);
-    REQUIRE(strip.add(Segment(0, kPixels, first)));
-    REQUIRE(strip.add(Segment(0, kPixels, second)));
+    Segment staggered(0, kPixels, wipe_seq);
+    REQUIRE(staggered.set_pixel_delay(30));
+    REQUIRE(strip.add(staggered));
 
-    SUBCASE("one at a time") {
-        CHECK(strip.drop_finished(50) == 0);
-        CHECK(strip.drop_finished(150) == 1);
-        REQUIRE(strip.segment_count() == 1);
-        CHECK(strip.segment(0).drives(first));
-        CHECK(strip.drop_finished(350) == 1);
-        CHECK(strip.segment_count() == 0);
+    /* The last pixel lands 9 x 30 ms after the first's 200. */
+    CHECK_FALSE(strip.finished(wipe_seq, 469));
+    CHECK(strip.finished(wipe_seq, 470));
+
+    alert_seq.load(alert);
+    alert_seq.play(1000);
+    REQUIRE(strip.add(Segment(0, kPixels, alert_seq)));
+    strip.render(1000);
+    for (uint16_t i = 0; i < kPixels; ++i)
+        CHECK(shows(buffer, i, colors::red));
+
+    CHECK_FALSE(strip.finished(alert_seq, 1599));
+    REQUIRE(strip.finished(alert_seq, 1600));
+    strip.remove(alert_seq);
+
+    CHECK(strip.render(1600) == hold_forever);
+    for (uint16_t i = 0; i < kPixels; ++i)
+        CHECK(shows(buffer, i, colors::green));
+}
+
+TEST_CASE("finished waits for every segment its sequencer drives") {
+    /* One segment lands at 100 and the other a stagger of 4 x 50 later, so
+     * the answer cannot come from whichever is asked first. */
+    Sequencer seq;
+    seq.load(flash);
+    seq.play(0);
+    const Segment together(0, 5, seq);
+    Segment staggered(5, 5, seq);
+    REQUIRE(staggered.set_pixel_delay(50));
+
+    uint8_t buffer[kBytes];
+    Strip strip(buffer);
+    SUBCASE("the later one added last") {
+        REQUIRE(strip.add(together));
+        REQUIRE(strip.add(staggered));
     }
-    SUBCASE("both in one call: the case a forward loop gets wrong") {
-        CHECK(strip.drop_finished(350) == 2);
-        CHECK(strip.segment_count() == 0);
+    SUBCASE("the later one added first") {
+        REQUIRE(strip.add(staggered));
+        REQUIRE(strip.add(together));
     }
+    CHECK_FALSE(strip.finished(seq, 100));
+    CHECK_FALSE(strip.finished(seq, 299));
+    CHECK(strip.finished(seq, 300));
+}
+
+TEST_CASE("a sequencer that drives nothing on the strip has not finished there") {
+    /* Its sequence is over, so the answer is about the strip. */
+    Sequencer seq;
+    seq.load(flash);
+    seq.play(0);
+    Sequencer other;
+    other.load(breathe);
+    other.play(0);
+
+    uint8_t buffer[kBytes];
+    Strip strip(buffer);
+    CHECK_FALSE(strip.finished(seq, 1000));
+    REQUIRE(strip.add(Segment(0, kPixels, other)));
+    CHECK_FALSE(strip.finished(seq, 1000));
+
+    REQUIRE(strip.add(Segment(0, kPixels, seq)));
+    CHECK(strip.finished(seq, 1000));
+    strip.remove(seq);
+    CHECK_FALSE(strip.finished(seq, 1000));
+}
+
+TEST_CASE("a clipped segment finishes by the time its last visible pixel stops the loop") {
+    /* A frame loop that sleeps exactly as long as render() says, and stops on
+     * hold_forever. Pixels 4 to 9 of the segment are past the end, and would
+     * land later than anything render() can see: were they waited for, the
+     * loop would stop with the segment still there. */
+    Sequencer seq;
+    seq.load(flash);
+    seq.play(0);
+    Segment overhanging(6, 10, seq);
+    REQUIRE(overhanging.set_pixel_delay(50));
+
+    uint8_t buffer[kBytes];
+    Strip strip(buffer);
+    REQUIRE(strip.add(overhanging));
+
+    int64_t now = 0;
+    while (!strip.finished(seq, now)) {
+        const uint32_t hold = strip.render(now);
+        CAPTURE(now);
+        REQUIRE(hold != hold_forever);
+        now += hold != 0 ? hold : 1;
+    }
+    CHECK(now == 100 + 3 * 50);
 }

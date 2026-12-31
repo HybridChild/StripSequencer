@@ -116,6 +116,14 @@ uint32_t render_alone(const Segment& s, uint8_t (&buffer)[kBytes], int64_t now_m
     return strip.render(now_ms);
 }
 
+/* What Strip::finished() says of one segment alone on a kPixels strip. */
+bool finished_alone(const Segment& s, const Sequencer& seq, int64_t now_ms) {
+    uint8_t buffer[kBytes];
+    Strip strip(buffer);
+    REQUIRE(strip.add(s));
+    return strip.finished(seq, now_ms);
+}
+
 }  // namespace
 
 /* ------------------------------------------------------------------------ */
@@ -409,7 +417,7 @@ TEST_CASE("timebase hands a ColorFn the time since play, until it wraps at 2^29 
         render_alone(s, buffer, 5000 + since);
         REQUIRE(calls[0].seen);
         CHECK(calls[0].playhead_ms == since % wrap);
-        CHECK_FALSE(s.finished(5000 + since));
+        CHECK_FALSE(finished_alone(s, seq, 5000 + since));
     }
 
     /* Without the ColorFn, its one step shows. */
@@ -464,19 +472,19 @@ TEST_CASE("finished() comes when the last pixel lands, whichever pixel that is")
 
     SUBCASE("a positive delay: the far end lands last") {
         REQUIRE(s.set_pixel_delay(30));
-        CHECK_FALSE(s.finished(200 + 9 * 30 - 1));
-        CHECK(s.finished(200 + 9 * 30));
+        CHECK_FALSE(finished_alone(s, seq, 200 + 9 * 30 - 1));
+        CHECK(finished_alone(s, seq, 200 + 9 * 30));
     }
     SUBCASE("a negative delay: pixel 0 lands last") {
         REQUIRE(s.set_pixel_delay(-30));
-        CHECK_FALSE(s.finished(199));
-        CHECK(s.finished(200));
+        CHECK_FALSE(finished_alone(s, seq, 199));
+        CHECK(finished_alone(s, seq, 200));
     }
     SUBCASE("the mirror's OffsetFn: its farthest pixel, index 0, lands last") {
         REQUIRE(s.set_pixel_delay(30));
         s.set_offset_fn(mirror);
-        CHECK_FALSE(s.finished(200 + 9 * 30 - 1));
-        CHECK(s.finished(200 + 9 * 30));
+        CHECK_FALSE(finished_alone(s, seq, 200 + 9 * 30 - 1));
+        CHECK(finished_alone(s, seq, 200 + 9 * 30));
     }
 }
 
@@ -488,8 +496,8 @@ TEST_CASE("the largest accepted stagger still finishes, after 60 days") {
         CAPTURE(q8);
         Segment s(0, kPixels, seq);
         REQUIRE(s.set_pixel_delay_q8(q8));
-        CHECK_FALSE(s.finished(777777 + 100));
-        CHECK(s.finished(777777 + 60 * ms_per_day));
+        CHECK_FALSE(finished_alone(s, seq, 777777 + 100));
+        CHECK(finished_alone(s, seq, 777777 + 60 * ms_per_day));
     }
 }
 
@@ -501,20 +509,20 @@ TEST_CASE("finished() asks a ColorFn's holds, on a playing finite sequence only"
         seq.load(wipe);
         seq.play(0);
         s.set_color_fn(never_still);
-        CHECK_FALSE(s.finished(10 * ms_per_day));
+        CHECK_FALSE(finished_alone(s, seq, 10 * ms_per_day));
     }
     SUBCASE("one that always holds is finished on a finite sequence at once") {
         seq.load(wipe);
         seq.play(0);
         s.set_color_fn(always_still);
-        CHECK(s.finished(0));
+        CHECK(finished_alone(s, seq, 0));
     }
     SUBCASE("and never on an endless one") {
         seq.load(endless_777);
         seq.play(0);
         s.set_color_fn(always_still);
-        CHECK_FALSE(s.finished(0));
-        CHECK_FALSE(s.finished(10 * ms_per_day));
+        CHECK_FALSE(finished_alone(s, seq, 0));
+        CHECK_FALSE(finished_alone(s, seq, 10 * ms_per_day));
     }
 }
 
@@ -524,24 +532,17 @@ TEST_CASE("a sequencer that is not playing is never finished") {
     Sequencer seq;
     seq.load(wipe);
     seq.seek(100000);
-    CHECK_FALSE(Segment(0, kPixels, seq).finished(0));
+    CHECK_FALSE(finished_alone(Segment(0, kPixels, seq), seq, 0));
 
     seq.play(0);
-    CHECK(Segment(0, kPixels, seq).finished(0));
+    CHECK(finished_alone(Segment(0, kPixels, seq), seq, 0));
     seq.pause(0);
-    CHECK_FALSE(Segment(0, kPixels, seq).finished(0));
+    CHECK_FALSE(finished_alone(Segment(0, kPixels, seq), seq, 0));
 }
 
 TEST_CASE("an endless sequence is never finished") {
     Sequencer seq;
     seq.load(endless_777);
     seq.play(0);
-    CHECK_FALSE(Segment(0, kPixels, seq).finished(60 * ms_per_day));
-}
-
-TEST_CASE("a default-constructed segment is not playing anything") {
-    Sequencer seq;
-    const Segment s;
-    CHECK_FALSE(s.finished(0));
-    CHECK_FALSE(s.drives(seq));
+    CHECK_FALSE(finished_alone(Segment(0, kPixels, seq), seq, 60 * ms_per_day));
 }

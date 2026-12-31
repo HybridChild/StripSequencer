@@ -1,5 +1,5 @@
-/* What the test files share: comparing and printing a Color, and reading one
- * back out of a rendered buffer.
+/* What the test files share: comparing and printing a Color, reading one back
+ * out of a rendered buffer, and asking a strip how full it is.
  *
  * The library gives Color no operator==, since nothing in it compares colors.
  * The tests compare them constantly, and a failed CHECK should print the
@@ -15,6 +15,8 @@
 #include <cstdint>
 
 #include <stripseq/color.h>
+#include <stripseq/segment.h>
+#include <stripseq/sequencer.h>
 #include <stripseq/strip.h>
 
 #include "color_internal.h"
@@ -41,6 +43,17 @@ inline bool shows(const uint8_t* buffer, uint16_t i, Color c, uint8_t brightness
         if (buffer[size_t{i} * Strip::bytes_per_pixel + k] != want[k])
             return false;
     return true;
+}
+
+/* How many more segments the strip takes. A strip does not say how many it
+ * holds, so this fills it and takes the filling out again. */
+inline uint8_t free_slots(Strip& strip) {
+    Sequencer filling;
+    uint8_t n = 0;
+    while (strip.add(Segment(0, 0, filling)))
+        ++n;
+    strip.remove(filling);
+    return n;
 }
 
 /* Whether two buffers of n bytes are identical. */

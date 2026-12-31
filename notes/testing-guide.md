@@ -258,7 +258,7 @@ cmake --build build --target headers_default
 
 ```
 FAILED: CMakeFiles/headers_default.dir/header_alone/strip.cpp.o
-include/stripseq/strip.h:53:20: error: unknown type name 'Segment'
+include/stripseq/strip.h:62:20: error: unknown type name 'Segment'
 ```
 
 A full build would have failed here too, from a second direction: `src/strip.cpp` includes its own header first, which makes every library source a check of that one header. The generated TUs cover the headers no source puts first — `color.h`, `config.h` and the umbrella — and do not depend on that convention holding.
@@ -382,7 +382,7 @@ The first five each print the failing case names from the table in §8, then a s
 
 ```
 TEST CASE:  play while playing and pause while paused change nothing
-[doctest] test cases:    108 |    107 passed | 1 failed | 1 skipped
+[doctest] test cases:    110 |    109 passed | 1 failed | 1 skipped
 ```
 
 The sixth prints only the summary, with nothing failed. Before reverting it, work out why no test could fail: trace `pause()` twice in a row by hand, and look at what `position()` reads while `playing_` is false.

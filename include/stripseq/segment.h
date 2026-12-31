@@ -129,49 +129,31 @@ public:
     void set_offset_fn(OffsetFn fn);
     void set_color_fn(ColorFn fn);                /* nullptr restores the default */
 
-    /* True when the sequencer is playing a finite sequence and no pixel here
-     * will change again: every pixel's lookup, or its ColorFn, reports
-     * hold_forever. The hold is a binding contract, so this holds for any
-     * OffsetFn and any ColorFn; on the default steps it comes a full stagger
-     * after the sequencer's own playhead reaches the end.
-     *
-     * Narrower than "nothing here will change again" by the two conditions. A
-     * sequencer that is not playing holds forever and is never finished, and
-     * nor is one playing an endless sequence, so a static gradient drawn by a
-     * ColorFn is never removed: a finite sequence is how a ColorFn says it is
-     * meant to end. Pixels clipped off the strip still count.
-     *
-     * The scan stops at the first pixel still changing, so it runs in full only
-     * on a segment that has finished. */
-    bool finished(int64_t now_ms) const;
-    template <wrapping_tick T> bool finished(T) const = delete;
-
-    /* How a caller finds a segment again after the strip's list has shifted.
-     * The sequencer is the identity because the application already holds it
-     * by name, so a segment needs no ID field of its own. Several segments may
-     * share one sequencer, so this is a predicate to sweep with rather than a
-     * lookup that returns one index. */
-    bool drives(const Sequencer& seq) const;
-
 private:
-    /* Strip::render() is the only caller. The pixel loop lives here because a
-     * segment is what knows its pixels: it asks its sequencer for the playhead
-     * once, runs steps 1 and 2 for each pixel, converts through the strip's
-     * brightness and gamma, and writes 8-bit bytes straight into the buffer at
-     * its own offset. Returns the smallest hold among its pixels.
-     *
-     * Private, because painting one segment on its own skips the clear and the
-     * paint order, and nothing outside the strip has a reason to.
-     *
-     * Clips to pixel_count: pixels past the end of the strip are neither
-     * painted nor counted towards the hold, so a segment overhanging the end
-     * paints its visible part and one wholly off the strip returns
-     * hold_forever. add() already rejects such a segment; the clip is for
-     * `strip.segment(i) = Segment(...)`, which never passes through the strip
-     * and so cannot be checked, and would otherwise overrun the buffer. */
+    /* Everything below is the strip's to call. A segment is a description until
+     * it is on a strip, and a segment painted on its own would skip the clear
+     * and the paint order. */
     friend class Strip;
+
+    /* The pixel loop, here because a segment is what knows its pixels: it asks
+     * its sequencer for the playhead once, runs steps 1 and 2 for each pixel,
+     * converts through the strip's brightness and gamma, and writes 8-bit bytes
+     * straight into the buffer at its own offset. Returns the smallest hold
+     * among its pixels. */
     uint32_t paint(uint8_t* buffer, uint16_t pixel_count, uint8_t brightness,
                    int64_t now_ms) const;
+
+    /* One segment's share of Strip::finished(), which says what it means. The
+     * scan stops at the first pixel still changing, so it runs in full only on
+     * a segment that has finished. */
+    bool finished(uint16_t pixel_count, int64_t now_ms) const;
+
+    /* How many of the segment's pixels are on a strip of pixel_count, which is
+     * all that paint and finished() look at. Both must clip alike. Once the
+     * last visible pixel has landed, paint reports hold_forever, and a frame
+     * loop that sleeps on that never asks again: were finished() still waiting
+     * for a pixel past the end, the segment would never be removed. */
+    uint16_t visible(uint16_t pixel_count) const;
 
     /* Steps 1 and 2 for one pixel, with the hold the lookup or ColorFn
      * reported. paint and finished() both go through it, so what a segment

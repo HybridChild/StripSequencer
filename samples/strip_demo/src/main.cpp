@@ -156,7 +156,6 @@ static K_WORK_DELAYABLE_DEFINE(frame_work, frame);
 
 static void frame(struct k_work*) {
     const int64_t now = k_uptime_get();   /* sampled once for the whole frame */
-    strip.drop_finished(now);
     const uint32_t hold = strip.render(now);
 
     const int err = zephyr::update(strip_out, buffer);

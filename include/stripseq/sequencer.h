@@ -15,7 +15,7 @@
  * One bit, not a state machine, because every extra state is derivable.
  * Complete is the playhead past total_duration_ms() -- and the wrong signal
  * for removing a segment, whose last pixel is a full stagger behind, which is
- * why removal asks Segment::finished(). Idle is a sequence with no steps.
+ * why removal asks Strip::finished(). Idle is a sequence with no steps.
  * Paused and loaded-but-never-played are the same condition reached from two
  * directions. With no states there are no transition verbs either; each is
  * already one call or two:

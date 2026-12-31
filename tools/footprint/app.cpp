@@ -78,14 +78,13 @@ extern "C" [[noreturn]] void _start() {
     strip.set_brightness(static_cast<uint8_t>(input));
 
     for (;;) {
-        strip.drop_finished(clock_ms);
+        if (strip.finished(overlay, clock_ms))
+            strip.remove(overlay);
         output = strip.render(clock_ms);
-        output = strip.brightness() + strip.segment_count() +
-                 strip.segment(0).drives(overlay) + overlay.playing();
+        output = strip.brightness() + overlay.playing();
         if (input) {
             sequencer.pause(clock_ms);
             sequencer.seek(input);
-            strip.remove(0);
         } else {
             strip.clear();
         }

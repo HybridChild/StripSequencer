@@ -102,7 +102,7 @@ And the whole helper — all three variants and the test binaries — lives behi
 
 ## 6. Tests that only apply to one configuration
 
-Some tests only make sense in one variant: a W-channel test cannot compile in an RGB build, and a test that overlaps three segments has nowhere to put the third in a build whose strips hold two. There are two ways to arrange that, and only one of them survives contact with a growing suite.
+Some tests only make sense in one variant: a W-channel test cannot compile in an RGB build, and a test that needs four segments on one strip has nowhere to put the last two in a build whose strips hold two. There are two ways to arrange that, and only one of them survives contact with a growing suite.
 
 The tempting one is a separate file per configuration, added to the source list conditionally. It fails quietly: a test that is not in anyone's list simply stops running, the suite stays green, and nothing says the coverage went away.
 
@@ -142,7 +142,7 @@ ctest --test-dir build -N | grep -oE '#[0-9]+: [a-z_]+:' | sed 's/.*: //' | sort
     2 verbatim:
 ```
 
-Each count is the number of test cases compiled into that configuration, and every case runs once in every configuration it compiles in. The counts are not all equal, and they differ by exactly the cases §6 describes: the RGBW build has one more, about the white channel, and `tight` has two fewer, which need three segments where it holds two. `spdx:` and `verbatim:` are not variants: they are checks on the repository's sources, registered once each.
+Each count is the number of test cases compiled into that configuration, and every case runs once in every configuration it compiles in. The counts are not all equal, and they differ by exactly the cases §6 describes: the RGBW build has one more, about the white channel, and `tight` has one fewer, which needs four segments where it holds two. `spdx:` and `verbatim:` are not variants: they are checks on the repository's sources, registered once each.
 
 **Proves:** one source tree, one `ctest` invocation, three independently compiled configurations — and each case is reported under the configuration it ran in, not pooled.
 
@@ -201,7 +201,7 @@ Last, put the two blocks back and change the first call to `stripseq_add_variant
 
 *Demonstrates §4: sampling the size knob.*
 
-In `tests/strip.cpp`, in the case "add appends up to capacity, and remove shifts the rest down", replace the first `CHECK(strip.segment_count() == STRIPSEQ_MAX_SEGMENTS);` with a hardcoded `CHECK(strip.segment_count() == 4);` — exactly the kind of assumption that creeps into tests written against the defaults.
+In `tests/strip.cpp`, in the case "add takes segments up to capacity, and remove makes room again", replace the first `CHECK(free_slots(strip) == STRIPSEQ_MAX_SEGMENTS);` with a hardcoded `CHECK(free_slots(strip) == 4);` — exactly the kind of assumption that creeps into tests written against the defaults.
 
 ```sh
 ./scripts/build.sh && ./scripts/test.sh
@@ -209,10 +209,10 @@ In `tests/strip.cpp`, in the case "add appends up to capacity, and remove shifts
 
 ```
 99% tests passed, 1 tests failed out of …
-	… - tight:add appends up to capacity, and remove shifts the rest down (Failed)
+	… - tight:add takes segments up to capacity, and remove makes room again (Failed)
 ```
 
-Two variants pass. `tight:` fails, because a build configured for two segments refuses the third, and the test expected all four to fit. **Revert it.**
+Two variants pass. `tight:` fails, because a build configured for two segments refuses the third, and the test expected room for four. **Revert it.**
 
 **Proves:** one variant at an awkward capacity catches the whole class of "assumes the default" mistakes, without a cross product over values that do not change meaning.
 
