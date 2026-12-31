@@ -15,10 +15,10 @@ common:
   build_only: true
   tags: stripseq
 tests:
-  # Every board with an overlay under boards/: the H753's I2S, and the SPI of
-  # the other three. Integration platforms too, so `twister -G` builds them
-  # all rather than only those Zephyr marks as defaults, none of which these
-  # are.
+  # Every board with an overlay under boards/: the H753's I2S, the U083's
+  # UART, and the SPI of the other two. Integration platforms too, so
+  # `twister -G` builds them all rather than only those Zephyr marks as
+  # defaults, none of which these are.
   sample.stripseq.strip_demo:
     platform_allow:
       - nucleo_h753zi

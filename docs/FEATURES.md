@@ -769,6 +769,6 @@ From an interrupt, such as a button's, call only `k_work_submit(&next_work)`.
 | RGB | `led_strip_update_rgb()` | `CONFIG_LED_STRIP_RGB_SCRATCH` off, which the header checks |
 | RGBW | `led_strip_update_channels()` | A driver that implements it, and a `color-mapping` in the devicetree that names red, green, blue and white once each |
 
-In Zephyr v4.5.0 the `ws2812-i2s` driver implements `led_strip_update_channels()`, and `ws2812-spi` does not. With that one an RGBW strip stays dark, and `update()` returns `-ENOSYS`. In Zephyr's `main`, both drivers implement it.
+In Zephyr v4.5.0 the `ws2812-i2s` driver implements `led_strip_update_channels()`, and `ws2812-spi` and `ws2812-uart` do not. With those two an RGBW strip stays dark, and `update()` returns `-ENOSYS`. In Zephyr's `main`, all three drivers implement it.
 
 [`samples/blink`](../samples/blink/README.md) is a complete application in one file, to start your own from. [`samples/strip_demo`](../samples/strip_demo/README.md) has the devicetree for four boards.

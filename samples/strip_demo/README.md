@@ -41,16 +41,16 @@ The stages are in [`src/main.cpp`](src/main.cpp). The strip, the frame loop and 
 
 ## On other hardware
 
-Three more boards have an overlay. Name one with `-b`, as in `scripts/sample-build.sh -b nucleo_u083rc`. They drive the same strip over SPI, with data out on PB5 (Arduino D4). PB3 (D3) carries the SPI clock, so leave it unconnected.
+Three more boards have an overlay. Name one with `-b`, as in `scripts/sample-build.sh -b nucleo_u083rc`. They drive the same strip, but not all from the same pin. On the two that use SPI, PB3 (Arduino D3) carries the clock, so leave it unconnected.
 
-| Board | Zephyr for RGBW | [Patch](../../zephyr/patches.yml) |
-| --- | --- | --- |
-| Nucleo-U083RC | `main` | Needed |
-| Nucleo-F072RB | `main` | Needed |
-| Nucleo-F401RE | `main` | Not needed |
+| Board | Data out | Driven by | Zephyr for RGBW | [Patch](../../zephyr/patches.yml) |
+| --- | --- | --- | --- | --- |
+| Nucleo-U083RC | PA9 (Arduino D8) | UART | `main` | Not needed |
+| Nucleo-F072RB | PB5 (Arduino D4) | SPI | `main` | On v4.5.0 |
+| Nucleo-F401RE | PB5 (Arduino D4) | SPI | `main` | Not needed |
 
-- **On Zephyr v4.5.0 an RGBW build leaves the strip dark on these three.** The `ws2812-spi` driver has no `led_strip_update_channels()` there, and `update()` returns `-ENOSYS`. Build against Zephyr's `main`, or with `--rgb`, which works on both and leaves the white LEDs dark.
-- **Without the patch, the first pixel is always a little green** on the two boards that need it. [`zephyr/patches.yml`](../../zephyr/patches.yml) says how to apply it.
+- **On Zephyr v4.5.0 an RGBW build leaves the strip dark on these three.** The `ws2812-spi` and `ws2812-uart` drivers have no `led_strip_update_channels()` there, and `update()` returns `-ENOSYS`. Build against Zephyr's `main`, or with `--rgb`, which works on both and leaves the white LEDs dark.
+- **On Zephyr v4.5.0 the Nucleo-F072RB's first pixel is always a little green** unless you apply the patch. [`zephyr/patches.yml`](../../zephyr/patches.yml) says how. Zephyr's `main` has the fix, and the patch does not apply there.
 - **The Nucleo-U083RC is flashed with pyocd**, which has to learn the chip once on each computer: `pyocd pack install stm32u083rctx`.
 
 For any other board, add an overlay under `boards/` that provides:

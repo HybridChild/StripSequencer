@@ -6,23 +6,34 @@
 
 /*
  * The bench strip on a Nucleo-F072RB: the same 11 SK6812-class RGBW pixels
- * (ILPL-K501), wired as on the U083, data out on PB5 (Arduino D4) and SCK on
- * PB3 (Arduino D3). Here both are SPI1's, on AF0. The U083's overlay gives
- * the reasons this one shares: why SCK is routed though the strip never reads
- * it, and why DMA rather than interrupts.
+ * (ILPL-K501), driven from SPI1 with data out on PB5 (Arduino D4) and SCK on
+ * PB3 (Arduino D3), both on AF0. The F0 has no I2S, so each LED bit is a short
+ * symbol on MOSI instead.
  *
- * The F0's SPI has the same TX FIFO as the U0's, and needs the patch in
- * zephyr/patches.yml as the U083 does, measured on the bench: without it,
- * MOSI goes high about 74 us before the first SCK edge and pixel 0 is
- * always green. With it, pixel 0 is correct.
+ * SCK is routed although the strip never reads it, so keep D3 free. The
+ * controller receives only with SCK on a pin, measured on the bench on the
+ * U0's SPI, whose design this one shares, and the driver's DMA path finishes
+ * a transfer only once its receive side has: with SCK internal, every frame
+ * waits out the driver's one-second timeout and returns -EAGAIN. MISO stays
+ * unrouted, so the unused received bytes read as zero.
+ *
+ * Zephyr v4.5.0 needs the patch in zephyr/patches.yml, measured on the
+ * bench: without it, the DMA path enables the SPI before arming the DMA, an
+ * enabled master with nothing to send holds MOSI high, and MOSI goes high
+ * about 74 us before the first SCK edge, so pixel 0 is always green. With it,
+ * pixel 0 is correct.
  */
 
 #include <zephyr/dt-bindings/led/led.h>
 
 /*
- * SPI1's fixed request lines on the F0's DMA, the same channels Zephyr's own
- * nucleo_f070rb led_strip overlay uses. The board leaves dma1 disabled.
- * CONFIG_SPI_STM32_DMA is in this board's .conf.
+ * DMA keeps the symbols back to back. Fed by interrupt, a 48 MHz M0 leaves
+ * gaps between bytes, which only stretch each bit's low time but eat into
+ * the margin before the strip mistakes a gap for a reset. SPI1's fixed
+ * request lines on the F0's DMA are the same channels Zephyr's own
+ * nucleo_f070rb led_strip overlay uses; the driver wants both directions
+ * even for a write. The board leaves dma1 disabled. CONFIG_SPI_STM32_DMA is
+ * in this board's .conf.
  */
 &spi1 {
 	/*
@@ -46,10 +57,12 @@
 		chain-length = <11>;
 
 		/*
-		 * The U083's symbols at the U083's rate: SPI1 runs from the
+		 * Each data bit is one 4-bit symbol at 3 MHz: SPI1 runs from the
 		 * 24 MHz APB clock, the 48 MHz system clock halved, and divided
-		 * by 8 that is 3 MHz. 333 ns per SPI bit, 1.33 us per LED bit;
-		 * 0xC is 667 ns high and 0x8 is 333 ns.
+		 * by 8 that is 333 ns per SPI bit, 1.33 us per LED bit. 0xC is
+		 * 667 ns high and 0x8 is 333 ns, the SK6812's T1H and T0H within
+		 * its 150 ns tolerance. Both end low, so a pause between bytes
+		 * only lengthens a bit's low time.
 		 */
 		spi-max-frequency = <3000000>;
 		bits-per-symbol = <4>;
