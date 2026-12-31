@@ -10,4 +10,6 @@ project(flame)
 target_sources(app PRIVATE
     src/main.cpp
     src/flame.cpp
+    ../common/bench.cpp
 )
+target_include_directories(app PRIVATE ../common)

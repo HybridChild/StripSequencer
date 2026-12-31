@@ -1,0 +1,16 @@
+# What twister builds of this sample; see strip_demo's sample.yaml for how it is
+# run and why it only builds.
+#
+# One board and one channel configuration, for the showcase's reasons.
+sample:
+  name: blink
+  description: The smallest complete application, to start one from
+common:
+  build_only: true
+  tags: stripseq
+  platform_allow:
+    - nucleo_h753zi
+  integration_platforms:
+    - nucleo_h753zi
+tests:
+  sample.stripseq.blink: {}

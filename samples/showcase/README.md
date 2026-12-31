@@ -14,7 +14,7 @@ scripts/console.sh                             # names each animation as it star
 
 ## Where the code lives
 
-[`src/main.cpp`](src/main.cpp) is the Zephyr half: the device, the button, the frame loop and the tick. What each animation draws is in [`src/animations.cpp`](src/animations.cpp), one `show` function per row of the table below, and it reaches the strip only through the `Canvas` that main.cpp hands it, so the seam between the two is [`src/animation.h`](src/animation.h) and nothing else. The twinkle's `ColorFn` is in [`src/twinkle.cpp`](src/twinkle.cpp), which includes nothing but the library.
+[`src/main.cpp`](src/main.cpp) decides when things happen: what a press does, and the tick. The strip, the frame loop and the button are in [`../common/bench.cpp`](../common/bench.cpp), shared with the other samples. What each animation draws is in [`src/animations.cpp`](src/animations.cpp), one `show` function per row of the table below, and it reaches the strip only through the `Canvas` that main.cpp hands it, so the seam between the two is [`src/animation.h`](src/animation.h) and nothing else. The twinkle's `ColorFn` is in [`src/twinkle.cpp`](src/twinkle.cpp), which includes nothing but the library.
 
 ## The animations
 
@@ -34,6 +34,6 @@ The button advances, and the last wraps round to the first. Split animations put
 | Twinkle | A `ColorFn` in place of the sequence, drawing from the pixel's playhead. Time is cut into 400 ms slots, and in each a pixel sparks once at a hashed moment, or a quarter of the time not at all, so each flashes about twice a second, more than half the strip is lit at once, and the picture never repeats. Nothing is stored: the hash of pixel and slot is the whole state. The [Twinkle in FEATURES.md](../../docs/FEATURES.md#twinkle) is simpler: every pixel replays one loop from an offset of its own, so the strip repeats once a loop. |
 | Alert | Five red flashes every seven seconds on the 3rd to the 6th pixel, painted over a slow blue breathe that never goes fully dark. The flashes are a second, shorter segment added on top, and the frame loop takes it away once they are done. |
 
-The wipe, the progress bar and the alert change on a schedule of their own rather than the sequencer's, so the sample adds a tick to strip_demo's frame loop: a second work item that changes the animation and then renders at once, since the last frame may have reported `hold_forever` and stopped the loop.
+The wipe, the progress bar and the alert change on a schedule of their own rather than the sequencer's, so the sample adds a tick beside the frame loop: a second work item that changes the animation and then renders at once, since the last frame may have reported `hold_forever` and stopped the loop.
 
 It runs at a brightness of 74 of 255, for strip_demo's reason: eleven RGBW pixels at full white draw more than a USB-powered bench should be asked for. Brightness is applied before gamma, so 74 is about 5% of the light, and leaves a channel 12 output levels from dark to full: enough for the fades to read as smooth, where 64 leaves eight and a slow fade climbs them as a visible staircase.

@@ -109,7 +109,7 @@
       "id": "sample",
       "type": "pickString",
       "description": "Which sample",
-      "options": ["strip_demo", "frame_cost", "showcase", "flame"],
+      "options": ["strip_demo", "blink", "showcase", "flame", "frame_cost"],
       "default": "strip_demo"
     },
     {

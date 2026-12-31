@@ -13,7 +13,7 @@ scripts/sample-flash.sh flame
 
 ## Where the code lives
 
-[`src/main.cpp`](src/main.cpp) is the Zephyr half: the device and strip_demo's frame loop, with one segment over the whole strip, on a sequencer that plays with nothing loaded and so only keeps time. The fire is in [`src/flame.cpp`](src/flame.cpp), which includes nothing but the library.
+[`src/main.cpp`](src/main.cpp) puts one segment over the whole strip, on a sequencer that plays with nothing loaded and so only keeps time. The strip, the frame loop and the button are in [`../common/bench.cpp`](../common/bench.cpp), shared with the other samples. The fire is in [`src/flame.cpp`](src/flame.cpp), which includes nothing but the library.
 
 ## The fire
 

@@ -138,6 +138,7 @@ Drawing 60 pixels takes tens of microseconds on a Cortex-M7 at 480 MHz. [`sample
 
 The samples are Zephyr applications:
 
+- **[`blink`](samples/blink/README.md)** - The smallest complete application, to start your own from
 - **[`strip_demo`](samples/strip_demo/README.md)** - A check of a new board and strip, one stage at a time
 - **[`showcase`](samples/showcase/README.md)** - Eleven animations, one for each press of a button
 - **[`flame`](samples/flame/README.md)** - A fire, drawn by a function
