@@ -78,7 +78,7 @@ const uint32_t r = magnitude % L;
 local = p < 0 && r != 0 ? L - r : r;
 ```
 
-This is §2's mirrored version with both of its faults fixed: the negation happens in unsigned, so `INT32_MIN` is no special case, and a remainder of 0 stays 0 rather than becoming `L`. It agrees with the double fold everywhere, and costs one remainder where that costs two. The bigger difference is the sign. On a Cortex-M0, which has no divide instruction, a signed remainder and an unsigned one are different library calls, and an unsigned one is usually linked already — Zephyr's own clock code needs `__aeabi_uldivmod` — while a signed one may be the only reason its helper is in the image. `Sequence::at()` folds in 32 bits this way, and `Sequencer::playhead()` folds a 64-bit position the same way, in `uint64_t`.
+This is §2's mirrored version with both of its faults fixed: the negation happens in unsigned, so `INT32_MIN` is no special case, and a remainder of 0 stays 0 rather than becoming `L`. It agrees with the double fold everywhere, and costs one remainder where that costs two. The bigger difference is the sign. On a Cortex-M0, which has no divide instruction, a signed remainder and an unsigned one are different library calls, and an unsigned one is usually linked already — Zephyr's own clock code needs `__aeabi_uldivmod` — while a signed one may be the only reason its helper is in the image. The library has it as `detail::wrap()`, in `include/stripseq/arithmetic.h`, once for each width: `Sequence::at()` folds a 32-bit playhead with it, and `Sequencer::playhead()` a 64-bit position.
 
 ## 4. Overflow in intermediates
 
@@ -155,7 +155,7 @@ constexpr uint32_t div65535(uint32_t x) {
 }
 ```
 
-It is exact over the whole range a product of two 16-bit values can take, and at the top of that range the sum is 4,294,901,760, inside `uint32_t`. The true limit is a little higher — the first wrong answer is at 65535 · 65536, one too low — but 65535² is the bound the callers need, so it is the one in the comment. The library has it once, as `stripseq::detail::div65535` in `color.h`, where `lerp`, being `constexpr` in a public header, can reach it. How one knows "exact for every x" without trying four billion of them is §8.
+It is exact over the whole range a product of two 16-bit values can take, and at the top of that range the sum is 4,294,901,760, inside `uint32_t`. The true limit is a little higher — the first wrong answer is at 65535 · 65536, one too low — but 65535² is the bound the callers need, so it is the one in the comment. The library has it once, as `stripseq::detail::div65535` in `include/stripseq/arithmetic.h`, where `lerp`, being `constexpr` in a public header, can reach it. How one knows "exact for every x" without trying four billion of them is §8.
 
 The progress loop in §4 is the same idea in another form: instead of dividing by a number the hardware cannot handle, scale the problem until it is one it can.
 
@@ -188,7 +188,7 @@ So the tests state *properties* and check them over the whole domain:
 
 Where the domain is too large to sweep — a signed 32-bit playhead — the tests take the boundary set instead: zero, ±1, each side of every step edge, `-L`, and `INT32_MIN`/`INT32_MAX`. §2 shows why the boundary set has to include the values that look silly.
 
-A boundary set can also be a *proof*, when the function is monotonic. §6's `div65535` takes 4.3 billion inputs, and sweeping them takes seconds rather than milliseconds — affordable once, too slow for a suite that runs on every build. But `⌊x / 65535⌋` is a staircase: constant at `k` from `k · 65535` to `k · 65535 + 65534`, then a step up. And `div65535` never decreases, because each operation in it is non-decreasing in `x`. So if it equals `k` at both the bottom and the top of every stair, it is squeezed to `k` everywhere between. The bottom of stair `k` is `k · 65535`, and one below it is the top of stair `k − 1`, so `tests/color.cpp` checks exactly the two sides of every step, `f(k · 65535 − 1) == k − 1` and `f(k · 65535) == k` for every `k` from 1 to 65535: 131,070 checks, a few milliseconds, and nothing left untried. The monotonicity is what the argument stands on, so it is the claim to be sure of; here it is visible in the expression, and where it is not, test it.
+A boundary set can also be a *proof*, when the function is monotonic. §6's `div65535` takes 4.3 billion inputs, and sweeping them takes seconds rather than milliseconds — affordable once, too slow for a suite that runs on every build. But `⌊x / 65535⌋` is a staircase: constant at `k` from `k · 65535` to `k · 65535 + 65534`, then a step up. And `div65535` never decreases, because each operation in it is non-decreasing in `x`. So if it equals `k` at both the bottom and the top of every stair, it is squeezed to `k` everywhere between. The bottom of stair `k` is `k · 65535`, and one below it is the top of stair `k − 1`, so `tests/arithmetic.cpp` checks exactly the two sides of every step, `f(k · 65535 − 1) == k − 1` and `f(k · 65535) == k` for every `k` from 1 to 65535: 131,070 checks, a few milliseconds, and nothing left untried. The monotonicity is what the argument stands on, so it is the claim to be sure of; here it is visible in the expression, and where it is not, test it.
 
 ## 9. The checklist
 
@@ -480,9 +480,10 @@ Without floating point, every value is an integer and every rounding is a floor,
 
 ## 12. Where to go next
 
+- **`include/stripseq/arithmetic.h`** — `wrap()`, `remainder()` and `div65535()`: §2, §3 and §6 as the library has them.
 - **`src/sequence.cpp`** — `progress()` and `Sequence::at()`, with `ease()` beside `Transition` in `include/stripseq/sequence.h`: about a hundred lines in which every section of this guide appears once, with the bound or the argument written beside it.
 - **`include/stripseq/color.h`** — `Color::lerp()`, and `Color::rgb8()`'s ×257, the same "exact at both ends" argument applied to widening 8 bits to 16.
-- **`tests/color.cpp` and `tests/sequence.cpp`** — §8's sweeps and boundary sets, as written.
+- **`tests/arithmetic.cpp`, `tests/color.cpp` and `tests/sequence.cpp`** — §8's sweeps and boundary sets, as written.
 - **`src/color.cpp`** — `convert()`, §6's rescaled knob in one line, and `make_gamma_table()`, §7 in twenty lines, and **[`gamma-and-color-guide.md`](gamma-and-color-guide.md)** for why the table exists and why its exponent is a choice about the eye.
 - **[`cross-compiling-guide.md`](cross-compiling-guide.md) §5–§6** — `nm -u` as the general instrument for costs the compiler does not report, of which the 64-bit division is one more.
 - **[`constant-initialisation-guide.md`](constant-initialisation-guide.md)** — the other half of the builder's story: the same builder, evaluated by the compiler instead of the chip.

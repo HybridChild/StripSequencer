@@ -10,6 +10,8 @@
 
 #include "stripseq/sequence.h"
 
+#include "stripseq/arithmetic.h"
+
 namespace stripseq {
 
 namespace {
@@ -48,17 +50,10 @@ Sample Sequence::at(int32_t playhead_ms) const {
     Color    before_first = steps_[info_->count - 1].color;
 
     if (info_->repeats == 0) {
-        /* An endless sequence is a ring. The modulo is the classic trap: in C++
-         * `p % loop` is negative for a negative p, which is exactly the case a
-         * staggered pixel produces. So the remainder is taken of the magnitude,
-         * unsigned -- one remainder, not the two of `((p % n) + n) % n` -- and
-         * a negative playhead folded back into [0, loop) by hand. Negated in
-         * uint32_t, so INT32_MIN is no special case. The builder refuses a
-         * loop of 0 ms, so the modulo is defined. */
-        const uint32_t magnitude = playhead_ms < 0 ? 0u - static_cast<uint32_t>(playhead_ms)
-                                                   : static_cast<uint32_t>(playhead_ms);
-        const uint32_t into_loop = magnitude % loop;
-        local = playhead_ms < 0 && into_loop != 0 ? loop - into_loop : into_loop;
+        /* An endless sequence is a ring, so a playhead before 0 is on it too.
+         * The builder refuses a loop of 0 ms, so there is something to wrap
+         * by. */
+        local = detail::wrap(playhead_ms, loop);
     } else {
         /* A finite sequence is a line, and its two ends have colors of their
          * own. Before the start the hold is the time until this pixel starts

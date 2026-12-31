@@ -20,28 +20,10 @@
 
 #include <cstdint>
 
+#include "stripseq/arithmetic.h"
 #include "stripseq/config.h"
 
 namespace stripseq {
-
-/* Not part of the API: helpers a public constexpr function needs, and so a
- * header must show. Nothing outside the library should name them. */
-namespace detail {
-
-/* x / 65535, floored, without a division: on a Cortex-M0 every `/` is a
- * library call, and the compiler does not turn this one into a multiply at
- * -Os. 65535 is 2^16 - 1, so x / 65535 is x / 2^16 times 1 + 2^-16 + 2^-32 +
- * ..., and the first correction term plus a carry of one is enough: the result
- * is exact for every x up to 65535^2, the largest a product of two 16-bit
- * values can be, and the sum stays under 2^32 there. It is non-decreasing in
- * x, so being exact on both sides of every multiple of 65535 is being exact
- * everywhere -- 131,070 cases rather than four billion, which is how
- * tests/color.cpp checks it. */
-constexpr uint32_t div65535(uint32_t x) {
-    return (x + 1 + (x >> 16)) >> 16;
-}
-
-}  // namespace detail
 
 /* One channel of Color::lerp, for a ColorFn blending something that is not a
  * color: a level, a heat, a height. t: 0 = a, 65535 = b. Exact at both ends
