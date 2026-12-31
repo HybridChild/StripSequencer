@@ -138,7 +138,7 @@ Every sequence is allocated at `STRIPSEQ_MAX_STEPS` steps, eight by default, whe
 - **Most animations** fit in eight: blink, breathe, comet and wipe use one or two steps, and the rainbow uses six.
 - **A sequence from `build_const()`** costs flash rather than RAM, so each step of capacity added costs one step's size of flash per constant sequence.
 - **A sequence built at run time** costs RAM, the whole capacity of it.
-- **A sequencer** only refers to its sequence, so its 24 bytes do not change with the capacity.
+- **A sequencer** only refers to its sequence, so its 16 bytes do not change with the capacity.
 
 The capacity is global rather than per sequence, so one sequence that needs sixteen steps sizes every sequence to sixteen. Set it, like the other two options, as described in the [README](../README.md#configuration).
 

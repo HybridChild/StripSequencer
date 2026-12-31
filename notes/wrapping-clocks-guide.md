@@ -33,18 +33,18 @@ position = now - origin;
 
 Nothing accumulates, because nothing is added up: the answer depends only on the clock reading in hand. A late frame shows the right position late; a dropped frame is simply never asked about. Two calls in the same millisecond agree. And there is no update for any path to forget, because there is nothing to update.
 
-`Sequencer` derives. Its whole state is a pointer to the sequence it plays and three fields:
+`Sequencer` derives. Its whole state is a pointer to the sequence it plays and two fields:
 
 ```cpp
-int64_t         origin_ms_ = 0;   /* playing: the instant position 0 sits at */
-int64_t         frozen_ = 0;      /* not playing: the position itself */
+int64_t         anchor_ms_ = 0;   /* playing: the instant position 0 sits at;
+                                     not playing: the position itself */
 const Sequence* sequence_ = &no_sequence;   /* never null */
 bool            playing_ = false;
 ```
 
-While playing, `position(now)` derives the answer from `origin_ms_`. While paused, there is nothing to derive from — the clock moves and the position must not — so it stores the position itself in `frozen_`. §7 is about moving between the two. Everything before it is about the playing case, which is where the arithmetic lives.
+While playing, `position(now)` derives the answer from `anchor_ms_`, which then holds the origin. While paused, there is nothing to derive from — the clock moves and the position must not — so `anchor_ms_` holds the position itself. §7 is about moving between the two. Everything before it is about the playing case, which is where the arithmetic lives.
 
-Both fields are 64 bits wide, and why is the subject of §2–§4. The short answer is that a 32-bit counter has a limit that is easy to misplace, and §4 compares the two ways of getting past it.
+The field is 64 bits wide, and why is the subject of §2–§4. The short answer is that a 32-bit counter has a limit that is easy to misplace, and §4 compares the two ways of getting past it.
 
 ## 2. Subtract, then convert
 
@@ -191,32 +191,34 @@ A call that selects a deleted function is ill-formed in the requirement's immedi
 
 ## 7. Two representations, one bit
 
-A paused position does not follow the clock, so it cannot be derived from one; `frozen_` holds it directly. That gives the sequencer two representations of one value and one bit, `playing_`, saying which is current:
+A paused position does not follow the clock, so it cannot be derived from one; it has to be held directly. That gives the sequencer two representations of one value, the origin and the position. It only ever needs one of them, so both live in one field, `anchor_ms_`, and one bit, `playing_`, says which it is:
 
 | Call | Stores | Effect |
 | --- | --- | --- |
-| `play(now)` | `origin_ms_ = now - frozen_` | Picks the origin that puts the position where it stood. |
-| `pause(now)` | `frozen_ = position(now)` | Records where the position is, and keeps it there. |
-| `seek(p)` | `frozen_ = p` | Sets it; no clock involved. |
+| `play(now)` | `anchor_ms_ = now - anchor_ms_` | Picks the origin that puts the position where it stood. |
+| `pause(now)` | `anchor_ms_ = position(now)` | Records where the position is, and keeps it there. |
+| `seek(p)` | `anchor_ms_ = p` | Sets it; no clock involved. |
 
 `play` and `pause` take `now` because each converts between a value and an origin; `seek` only ever sets a value. Worked through, with clock time on the left:
 
 ```text
-t=1000  play(1000)    origin = 1000 - 0    = 1000   playhead(1300) = 300
-t=1500  pause(1500)   frozen = 1500 - 1000 = 500    playhead(9999) = 500    stays put
-t=4000  play(4000)    origin = 4000 - 500  = 3500   playhead(4200) = 700    carries on from 500
+t=1000  play(1000)    anchor = 1000 - 0    = 1000   an origin     playhead(1300) = 300
+t=1500  pause(1500)   anchor = 1500 - 1000 = 500    a position    playhead(9999) = 500    stays put
+t=4000  play(4000)    anchor = 4000 - 500  = 3500   an origin     playhead(4200) = 700    carries on from 500
 ```
 
 A 2.5-second pause costs nothing: the new origin sits 500 ms in the past, so the position resumes at exactly the value it was paused at.
 
-Each conversion reads the field the *other* state keeps current, and that is the trap. While playing, `frozen_` is stale — it still holds whatever the last pause or seek left. So `play()` called while already playing would rebuild the origin from that stale value, and the playhead would jump back to it. A redundant `play()` is not exotic: any code that calls it "to make sure" does it, on every frame. So `play()` while playing must do nothing (§11, Exercise 4):
+Two fields, one for each meaning, would work too, and would set a trap: at any moment one of them is out of date, still holding whatever the last call in the other state left, and every line that reads one has to be sure it is the current one. With one field there is nothing left over to read by mistake.
+
+What remains is that each conversion is right only from the *other* state. `now - anchor_ms_` turns a position into an origin, and applied again it turns the origin back into a position. So `play()` called while already playing would store the position where the origin belongs, and the playhead would jump. A redundant `play()` is not exotic: any code that calls it "to make sure" does it, on every frame. So `play()` while playing must do nothing (§11, Exercise 4):
 
 ```cpp
 if (playing_)
     return;
 ```
 
-`pause()` while paused has the mirror-image problem in principle — `origin_ms_` is stale while paused — but here it needs no guard, because `pause()` records `position(now)` rather than computing `now - origin_ms_` itself, and while paused `position()` answers `frozen_` without reading the origin at all. Pausing again stores `frozen_` into `frozen_`. Routing every conversion from a clock reading to a position through the one function that knows how is what made the guard unnecessary, and is the better habit of the two.
+`pause()` while paused needs no such guard, because `pause()` records `position(now)` rather than computing `now - anchor_ms_` itself, and while paused `position()` answers `anchor_ms_` as it stands. Pausing again stores the field into itself. Routing every conversion from a clock reading to a position through the one function that knows how is what made the guard unnecessary, and is the better habit of the two.
 
 There is one bit here, not a state machine. "Stopped" is `seek(0)`; "resume" is `play`; "finished" is a property of the playhead and the sequence, worked out when someone asks. The obvious extra states are all derivable, and a derivable state stored separately is one more thing that can disagree with what it was derived from.
 
@@ -352,7 +354,7 @@ Every reading is 496 ms after its origin. Rebuild without `-fsanitize=undefined`
 In `Sequencer::position()` in `src/sequencer.cpp`, squeeze the difference through 32 bits before the narrowing ever sees it:
 
 ```cpp
-    return playing_ ? static_cast<int32_t>(now_ms - origin_ms_) : frozen_;
+    return playing_ ? static_cast<int32_t>(now_ms - anchor_ms_) : anchor_ms_;
 ```
 
 ```sh
@@ -386,7 +388,7 @@ Day 24 is still green and day 25 is black, its start color, holding for 2³⁰ m
 
 **Proves:** a clamp on the answer protects nothing once the value it tests has already wrapped. The same clamp is exact when the difference underneath is computed in a type that cannot overflow.
 
-### Exercise 4 — A redundant `play()` that restarts
+### Exercise 4 — A redundant `play()` that jumps
 
 *Demonstrates §7.*
 
@@ -400,18 +402,18 @@ cmake --build build --target tests_default && ./build/tests_default -tc='play wh
 TEST CASE:  play while playing and pause while paused change nothing
 
 tests/sequencer.cpp:283: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
-  values: CHECK( 0 == 700 )
+  values: CHECK( 1000 == 700 )
 
 tests/sequencer.cpp:284: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
-  values: CHECK( 300 == 1000 )
+  values: CHECK( 1300 == 1000 )
 
 tests/sequencer.cpp:287: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
-  values: REQUIRE( 800 == 1500 )
+  values: REQUIRE( 1800 == 1500 )
 ```
 
-**Revert it.** The second `play()` rebuilt the origin from `frozen_`, still 0 from the `load()` before the first one, so the playhead jumped back to the start.
+**Revert it.** The field held 1000, the origin the first `play()` had stored. The second took it for a position and stored `1700 - 1000 = 700` as the new origin, so the playhead jumped from 700 to 1000.
 
-**Proves:** a transition that reads the other state's field must do nothing in its own state. Unguarded, a call that looks idempotent is a restart.
+**Proves:** a conversion that is right from the other state must do nothing in its own. Unguarded, a call that looks idempotent makes the playhead jump.
 
 ### Exercise 5 — Hand the library a 32-bit tick
 

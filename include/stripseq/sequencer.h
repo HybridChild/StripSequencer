@@ -7,9 +7,9 @@
 /* Sequencer: the playhead, and the one bit of state around it -- whether the
  * playhead follows the clock or stands still.
  *
- * Nothing stores a playhead as such. origin_ms_ and frozen_ are the two
- * representations, playing_ says which is authoritative, and the value is
- * derived on every call; a stored playhead advanced each frame would be the
+ * Nothing stores a playhead that has to be advanced: while playing, the
+ * sequencer keeps the instant its position was 0 and derives the playhead from
+ * the clock on every call. A stored playhead advanced each frame would be the
  * tape model docs/DESIGN.md rejects.
  *
  * One bit, not a state machine, because every extra state is derivable.
@@ -76,9 +76,8 @@ public:
     /* play:  the playhead follows the clock from wherever it stands.
      * pause: it stops following the clock and keeps its value.
      * seek:  it is set directly, and does not follow the clock until play.
-     * play while playing and pause while paused change nothing: either one
-     * re-derived from the other state's stale field would make the playhead
-     * jump. */
+     * play while playing and pause while paused change nothing, so code that
+     * repeats either call to be sure never makes the playhead jump. */
     void play(int64_t now_ms);
     void pause(int64_t now_ms);
     void seek(int32_t playhead_ms);
@@ -107,10 +106,12 @@ private:
      * overflow in any span a device runs for, so nothing here protects it. */
     int64_t position(int64_t now_ms) const;
 
-    /* Widest first: on a 32-bit target the pointer before the two int64_t
-     * fields would pad the sequencer from 24 bytes to 32. */
-    int64_t         origin_ms_ = 0;   /* playing: the instant position 0 sits at */
-    int64_t         frozen_ = 0;      /* not playing: the position itself */
+    /* The one time the sequencer keeps, and playing_ says what it means:
+     * playing, the clock reading at which the position is 0; otherwise, the
+     * position itself. One field rather than one for each, so that neither can
+     * be left out of date. Widest first: on a 32-bit target the pointer before
+     * it would pad the sequencer from 16 bytes to 24. */
+    int64_t         anchor_ms_ = 0;
     const Sequence* sequence_ = &no_sequence;   /* never null */
     bool            playing_ = false;
 };

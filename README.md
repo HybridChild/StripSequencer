@@ -127,7 +127,7 @@ On a 32-bit target, at the default capacities:
 | Object | RGB | RGBW | Where it lives |
 | --- | --: | --: | --- |
 | `Sequence` | 116 B | 152 B | Flash, when built with `build_const()` |
-| `Sequencer` | 24 B | 24 B | RAM; it refers to its sequence rather than copying it |
+| `Sequencer` | 16 B | 16 B | RAM; it refers to its sequence rather than copying it |
 | `Segment` | 20 B | 20 B | Inside the strip, `STRIPSEQ_MAX_SEGMENTS` of them |
 | `Strip` | 92 B | 92 B | RAM; its segments, and where your buffer is |
 | Pixel buffer | 3 B per pixel | 4 B per pixel | Yours |
@@ -140,8 +140,8 @@ The library's code and constants, linked into an application that calls every pa
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB (the default) | 1946 B | 1850 B |
-| RGBW | 1990 B | 1914 B |
+| RGB (the default) | 1938 B | 1840 B |
+| RGBW | 1982 B | 1900 B |
 
 The white channel costs almost nothing in code. The constants are the 256-byte gamma table and one empty `Sequence`, which every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 
