@@ -1,8 +1,8 @@
 # showcase
 
-What the library can make a strip do, one animation per press of the user button. Where [strip_demo](../strip_demo/README.md) checks the hardware, this one only shows off: each animation is there because it looks like something and demonstrates one idea from the library, and none has a failure signature to read.
+What the library can make a strip do: eleven animations, one for each press of the user button. Each shows one idea from the library. To check that a board and a strip work, use [strip_demo](../strip_demo/README.md) instead.
 
-## Build, flash, watch
+## Build and flash
 
 ```sh
 scripts/sample-build.sh showcase               # RGBW, into ./build-zephyr-showcase-nucleo_h753zi
@@ -10,30 +10,30 @@ scripts/sample-flash.sh showcase
 scripts/console.sh                             # names each animation as it starts
 ```
 
-`--rgb` builds and flashes the RGB configuration, as for strip_demo. The board is the bench's unless `-b` names another, as in `scripts/sample-build.sh showcase -b nucleo_u083rc`, and each board's overlay is strip_demo's, included rather than copied, so the hardware is described in one place. Any other board needs what strip_demo's [On other hardware](../strip_demo/README.md#on-other-hardware) lists.
-
-## Where the code lives
-
-[`src/main.cpp`](src/main.cpp) decides when things happen: what a press does, and the tick. The strip, the frame loop and the button are in [`../common/bench.cpp`](../common/bench.cpp), shared with the other samples. What each animation draws is in [`src/animations.cpp`](src/animations.cpp), one `show` function per row of the table below, and it reaches the strip only through the `Canvas` that main.cpp hands it, so the seam between the two is [`src/animation.h`](src/animation.h) and nothing else. The twinkle's `ColorFn` is in [`src/twinkle.cpp`](src/twinkle.cpp), which includes nothing but the library.
+Pass both scripts `-b nucleo_u083rc` for that board, and `--rgb` for a strip without a white channel. Any other board needs an overlay, as strip_demo's [On other hardware](../strip_demo/README.md#on-other-hardware) describes.
 
 ## The animations
 
-The button advances, and the last wraps round to the first. Split animations put the extra pixel of an odd strip in the right half.
-
 | Animation | What it shows |
 | --- | --- |
-| Blink | The whole strip on one sequence: red and black, 500 ms each. |
-| Breathe | Eased fades in place of holds, white in and out. |
-| Comet | A stagger: the same sequence on every pixel, each 24 ms later than the one before, so a white head runs down the strip trailing a fade. |
-| Rainbow | Six fades around the hue wheel, spread so the whole wheel fits the strip, rotating. |
-| Static gradient | The rainbow, loaded and never played: a frozen picture that costs one frame. |
-| Wipe | A sequence that runs once and stays on its landing color. Green sweeps in and runs straight into black sweeping it out, because each pixel holds green for exactly the stagger across the strip. Then the same sequence runs again from the far end, under a negative delay, and the strip rests dark for two seconds before starting over. |
-| Progress bar | A sequencer that never plays, whose playhead is the value. It fills over three seconds, rests full for two, and starts again, with the edge pixel fading in rather than stepping. |
-| Two halves | Two sequencers on two segments: breathing on the left, the rainbow on the right. |
-| Converging | One comet on both halves with opposite delays, so both flow toward the centre, each half the reflection of the other. |
-| Twinkle | A `ColorFn` in place of the sequence, drawing from the pixel's playhead. Time is cut into 400 ms slots, and in each a pixel sparks once at a hashed moment, or a quarter of the time not at all, so each flashes about twice a second, more than half the strip is lit at once, and the picture never repeats. Nothing is stored: the hash of pixel and slot is the whole state. The [Twinkle in FEATURES.md](../../docs/FEATURES.md#twinkle) is simpler: every pixel replays one loop from an offset of its own, so the strip repeats once a loop. |
-| Alert | Five red flashes every seven seconds on the 3rd to the 6th pixel, painted over a slow blue breathe that never goes fully dark. The flashes are a second, shorter segment added on top, and the frame loop takes it away once they are done. |
+| Blink | One sequence on the whole strip: red and black, 500 ms each. |
+| Breathe | Eased fades: white, in and out. |
+| Comet | A `pixel_delay`. Each pixel is 24 ms behind the one before it, so a white head runs down the strip with a fading tail. |
+| Rainbow | A `spread()`. The whole color wheel fits the strip, and turns. |
+| Static gradient | A sequence that is loaded and never played. The rainbow stands still, and is drawn only once. |
+| Wipe | A finite sequence. Green sweeps in, and black sweeps it out again. Then both come from the far end, under a negative `pixel_delay`, and the strip stays dark for two seconds. |
+| Progress bar | A playhead that the application sets. The bar fills over three seconds and stays full for two. The pixel at its end fades in, so it moves smoothly. |
+| Two halves | Two sequencers side by side: breathing on the left, the rainbow on the right. |
+| Converging | One sequencer on two segments with opposite delays. A comet runs from each end to the middle. |
+| Twinkle | A `ColorFn`. Every pixel sparks about twice a second, at random moments, and the picture never repeats. The simpler [twinkle in FEATURES.md](../../docs/FEATURES.md#twinkle) repeats every two seconds. |
+| Alert | An overlay. Every seven seconds, five red flashes cover the 3rd to the 6th pixel, over a slow blue breathe. |
 
-The wipe, the progress bar and the alert change on a schedule of their own rather than the sequencer's, so the sample adds a tick beside the frame loop: a second work item that changes the animation and then renders at once, since the last frame may have reported `hold_forever` and stopped the loop.
+On a strip with an odd number of pixels, the right half has one more than the left.
 
-It runs at a brightness of 74 of 255, for strip_demo's reason: eleven RGBW pixels at full white draw more than a USB-powered bench should be asked for. Brightness is applied before gamma, so 74 is about 5% of the light, and leaves a channel 12 output levels from dark to full: enough for the fades to read as smooth, where 64 leaves eight and a slow fade climbs them as a visible staircase.
+The sample runs at a brightness of 74 of 255, which is about 5% of the light, because the bench is powered over USB. `kBrightness` in [`src/animation.h`](src/animation.h) sets it.
+
+## Where the code lives
+
+[`src/animations.cpp`](src/animations.cpp) has the sequences, and one `show` function for each row of the table. The `ColorFn` of the twinkle is in [`src/twinkle.cpp`](src/twinkle.cpp).
+
+[`src/main.cpp`](src/main.cpp) steps from one animation to the next, and removes the alert when it has finished. The wipe, the progress bar and the alert change on a schedule of their own, so it also runs a tick beside the frame loop: a work item that makes the change and then renders at once. The strip, the frame loop and the button are in [`../common/bench.cpp`](../common/bench.cpp), which the other samples with a button share.
