@@ -133,7 +133,6 @@ static void show_rainbow(Canvas& c, int64_t now) {
 
 static void show_gradient(Canvas& c, int64_t) {
     c.seq.load(kRainbow);
-    c.seq.seek(0);
     Segment s(0, kPixels, c.seq);
     s.spread(3000);
     c.strip.add(s);
@@ -247,7 +246,7 @@ constexpr Animation kAnimations[] = {
     {.name = "breathe: eased fades", .show = show_breathe},
     {.name = "comet: a stagger of 24 ms a pixel", .show = show_comet},
     {.name = "rainbow: the hue wheel spread across the strip", .show = show_rainbow},
-    {.name = "static gradient: the rainbow, seeked and never played", .show = show_gradient},
+    {.name = "static gradient: the rainbow, loaded and never played", .show = show_gradient},
     {.name = "wipe: a finite sequence that stays where it lands", .show = show_wipe,
      .tick = wipe, .tick_ms = kWipeTickMs},
     {.name = "progress bar: a playhead set from outside", .show = show_progress,

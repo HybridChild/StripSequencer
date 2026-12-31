@@ -31,7 +31,7 @@ The user button advances. Each stage names itself on the console when it starts,
 | Rainbow | HSV, and the seam on a ring | A visible step between the last pixel and the first, or a hue jump anywhere else. The same rate as the comet, for the same reason. |
 | Static gradient | That a frozen picture costs nothing | Leaving it should print `1 frames`. More means the hold fold returned 0 where it should have returned `hold_forever` and the workqueue is spinning. |
 
-Solid red and the white die are seeked rather than played, so they are static too and also print `1 frames` when left. The stages wrap, so pressing again after the gradient starts over at red.
+Solid red and the white die are loaded and never played, so they are static too and also print `1 frames` when left. The stages wrap, so pressing again after the gradient starts over at red.
 
 The sample runs at a brightness of 64 of 255. Brightness is applied before gamma, so that is about 3% of the light. The stages prove wiring, timing and code paths, not light output, and eleven RGBW pixels at full white draw more than a USB-powered bench should be asked for.
 
