@@ -56,7 +56,7 @@ A `constexpr` **function** is one that *may* be evaluated at compile time. When 
 
 That double life is exactly what `SequenceBuilder` needs. Every builder method and `build()` itself is `constexpr`, so the one implementation serves both a sequence assembled at run time from user input — where an invalid one must come back as an `Error`, not a crash — and a sequence written in source and evaluated by the compiler. The repo's tests read `build()`'s verdict both ways: a `CHECK` at run time, and the same call inside a `static_assert` lambda at compile time.
 
-A `constexpr` **variable** is stricter, and this is where the guarantee lives. It must be initialised by a constant expression — if the compiler cannot evaluate the initialiser, the declaration does not compile. It is implicitly `const`. And its value is usable in later constant expressions, which is what lets `tests/sequence.cpp` write `static_assert(Sequence(blink).loop_duration_ms() == 1000)` against a `constexpr auto blink`.
+A `constexpr` **variable** is stricter, and this is where the guarantee lives. It must be initialised by a constant expression — if the compiler cannot evaluate the initialiser, the declaration does not compile. It is implicitly `const`. And its value is usable in later constant expressions, which is what lets `tests/sequence.cpp` describe a sequence in a `constexpr auto steps` and then write `constexpr auto compiled = steps.build_const();`. Were `steps` only `const`, the second line would not compile.
 
 So the variable half of `constexpr` is a promise and the function half is an invitation. That asymmetry is what §4 is about.
 
@@ -445,6 +445,6 @@ An object with static storage gets its value either from the image — written t
 
 - **[`cross-compiling-guide.md`](cross-compiling-guide.md) §5–§6** — the object-file evidence this guide's exercises read, and the Exercise 4 `.init_array` that the library's own objects never contain.
 - **`include/stripseq/sequence.h`** — `SequenceBuilder::build_const()` and the `invalid_sequence` namespace above it, about forty lines that use §3–§4 in full.
-- **`tests/sequence.cpp`, "Compile time"** — a `constexpr` sequence read back by `static_assert`, and `build()`'s verdict read inside a `static_assert` lambda.
+- **`tests/sequence.cpp`, "Compile time"** — a sequence compiled from a `constexpr` builder and compared with the same one built at run time, and `build()`'s verdict read inside a `static_assert` lambda.
 - **[`testing-guide.md`](testing-guide.md) §7** — how the failure half of `build_const()` is tested, when the test is a file that must not compile.
 - **Zephyr's `kernel/init.c:239–307`** — `z_static_init_gnu()` and the place in `bg_thread_main()` where it runs, relative to every init level around it.

@@ -184,7 +184,7 @@ Every curve here has 65,536 inputs. Checking all of them takes milliseconds, so 
 So the tests state *properties* and check them over the whole domain:
 
 - `tests/color.cpp` checks that `lerp` is exact at both ends and monotonic in `t`, rising and falling, for every one of the 65,536 values of `t` against a grid of channel values chosen at the edges — 0, 1, 254, 255, 256, 257, 32767, 32768, 65534, 65535 and a few others.
-- `tests/sequence.cpp` runs a 65,535 ms fade through `Sequence::at()` for every easing and checks each one is monotonic and exact at both ends, through the same path a pixel takes.
+- `tests/sequence.cpp` checks that every easing curve is monotonic and exact at both ends, over all 65,536 inputs, then runs a 65,535 ms fade through `Sequence::at()` and compares each millisecond of it with the curve, through the same path a pixel takes.
 
 Where the domain is too large to sweep — a signed 32-bit playhead — the tests take the boundary set instead: zero, ±1, each side of every step edge, `-L`, and `INT32_MIN`/`INT32_MAX`. §2 shows why the boundary set has to include the values that look silly.
 
@@ -402,13 +402,13 @@ cd "$REPO" && cmake --build build --target tests_default && ./build/tests_defaul
 
 ```
 TEST CASE:  TooLong: totals that overflow uint32_t are still too long
-tests/sequence.cpp:544: ERROR: CHECK( error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32768)) == Error::TooLong ) is NOT correct!
+tests/sequence.cpp:512: ERROR: CHECK( error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32768)) == Error::TooLong ) is NOT correct!
   values: CHECK( 0 == 7 )
-tests/sequence.cpp:546: ERROR: CHECK( error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32769)) == Error::TooLong ) is NOT correct!
+tests/sequence.cpp:514: ERROR: CHECK( error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32769)) == Error::TooLong ) is NOT correct!
   values: CHECK( 0 == 7 )
-tests/sequence.cpp:549: ERROR: CHECK( error_of(SequenceBuilder<2>{}.hold(colors::red, 1u << 31).hold(colors::red, 1u << 31)) == Error::TooLong ) is NOT correct!
+tests/sequence.cpp:517: ERROR: CHECK( error_of(SequenceBuilder<2>{}.hold(colors::red, 1u << 31).hold(colors::red, 1u << 31)) == Error::TooLong ) is NOT correct!
   values: CHECK( 8 == 7 )
-[doctest] test cases:  3 | 2 passed | 1 failed | 106 skipped
+[doctest] test cases:  3 | 2 passed | 1 failed | … skipped
 ```
 
 **Revert it.** The values are `Error` enumerators: 7 is `TooLong`, 0 is `None` — a sequence of 2³² ms *accepted* — and 8 is `ZeroLengthLoop`. That last one is worth a second look: two steps of 2³¹ ms wrapped to an endless loop of 0 ms, and a different check caught it for the wrong reason. The other two `TooLong` cases, which never leave 32 bits, still pass.

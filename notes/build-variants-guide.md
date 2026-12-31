@@ -141,7 +141,7 @@ ctest --test-dir build -N | grep -oE '#[0-9]+: [a-z_]+:' | sed 's/.*: //' | sort
   … tight:
 ```
 
-Each count is the number of test cases compiled into that configuration, and every case runs once in every configuration it compiles in. The counts are not all equal, and they differ by exactly the cases §6 describes: the RGBW build has one more, about the white channel, and `tight` has one fewer, which needs four segments where it holds two. `spdx:` is not a variant: its two entries check the repository's sources, which every configuration shares.
+Each count is the number of test cases compiled into that configuration, and every case runs once in every configuration it compiles in. The counts are not all equal, and they differ by exactly the cases §6 describes: the RGBW build has a few about the white channel in place of one about its absence, and `tight` lacks one, which needs four segments where it holds two. `spdx:` is not a variant: its two entries check the repository's sources, which every configuration shares.
 
 **Proves:** one source tree, one `ctest` invocation, three independently compiled configurations — and each case is reported under the configuration it ran in, not pooled.
 
@@ -159,7 +159,7 @@ stripseq_add_variant(fat STRIPSEQ_MAX_SEGMENTS=16)
 ./scripts/build.sh && ./scripts/test.sh default -R '^fat:'
 ```
 
-Every case passes once more, under `fat:`, and `sizeof(Strip)` in that binary is 664 bytes on a 64-bit host against the default build's 184 — 12 more segments of 40 bytes each, all of it capacity that no recipe uses. **Revert it** — a fourth variant costs a compile on every build and this one buys nothing the other three do not cover.
+Every case passes once more, under `fat:`, and `sizeof(Strip)` in that binary is 536 bytes on a 64-bit host against the default build's 152 — 12 more segments of 32 bytes each, all of it capacity that no recipe uses. **Revert it** — a fourth variant costs a compile on every build and this one buys nothing the other three do not cover.
 
 **Proves:** the helper is the unit of configuration. Nothing inside it knows how many variants exist, and nothing outside it needs to know how a variant is built.
 

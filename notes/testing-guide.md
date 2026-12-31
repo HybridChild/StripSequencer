@@ -106,7 +106,7 @@ Everything above tests what code does when it runs. Some promises are about what
 
 So the test has to be a whole compiler run, observed from outside — and the thing that runs compilers is the build system. CMake's `try_compile` compiles a source file at configure time and reports two things: whether it compiled, and everything the compiler printed. `cmake/stripseq_compile_fail.cmake` wraps it in one function, `stripseq_probe()`, which compiles a file from `tests/compile_fail/` with the definitions it is given and compares the outcome with the one expected. For `build_const()` the file is `build_const.cpp`, which selects one mistake per case with `#if STRIPSEQ_PROBE == n`, and it is compiled eleven times: the valid control, one sequence for each rule, and two capacities the template refuses.
 
-Two more probes use the same function. `config_range.cpp` only includes `config.h`, and each case defines the segment capacity on the command line: the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build. `misuse.cpp` holds mistakes that would compile and quietly do something else if the types did not refuse them, such as passing a sequencer by value and playing the copy. Those are ill-formed rather than unevaluable, so a `requires`-expression could ask about them too. What it could not do is read the message, which is the part a user sees.
+Three more probes use the same function. `config_range.cpp` only includes `config.h`, and each case defines the segment capacity on the command line: the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build. `misuse.cpp` holds mistakes that would compile and quietly do something else if the types did not refuse them, such as passing a sequencer by value and playing the copy. Those are ill-formed rather than unevaluable, so a `requires`-expression could ask about them too. What it could not do is read the message, which is the part a user sees. `zephyr_adapter.cpp` asks the same of the header that hands a strip to Zephyr's driver: a devicetree, a setting or a buffer that would light the wrong LEDs must be refused, with a message that says which. There is no Zephyr on the host, so that probe is compiled against the few stand-in headers in `tests/fake_zephyr/`.
 
 The last probe, `settings.cpp`, has to fail one step later. It is an application that replaces one of the library's settings before it includes the headers, and the claim is that it does not *link* ([`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §7). `try_compile` normally stops at a static library here, so for this one it is given the library's sources as well and asked for an executable, and the text it looks for in the linker's output is the namespace named after the application's settings.
 
@@ -118,7 +118,7 @@ Four decisions in that file are the general lessons.
 
 **`try_compile`, never `check_cxx_source_compiles`.** CMake's `check_*()` modules look like the obvious tool, and they are built for feature detection: whether the compiler supports a flag does not change between configures, so once a result is in the cache they skip the check and report the cached answer. For a test that is fatal — it would pass once per build tree and report that first answer forever, whatever the headers became (§10 Exercise 7). `try_compile` itself always compiles. It does store its result as a cache entry — CMake 3.25 added `NO_CACHE` to stop that, and this project's minimum is 3.21 — but it never reads one back.
 
-**Make the build reconfigure when the probe's inputs change.** A configure-time check runs when CMake configures, and editing a header is not something CMake configures for: it tracks the headers each object file includes, so `cmake --build` after an edit to `sequence.h` recompiles every test, and runs no probe. A mistake that only the probes can see — a failure branch that no longer calls its function — would survive an edit, a build and a full `ctest` run. The fix is the directory property `CMAKE_CONFIGURE_DEPENDS`: every file listed there is a dependency of the build system itself, so a change to one makes the next build start with *Re-running CMake*. Each check lists its probe and every header that reaches, which costs about twenty small compiles and three links, a few seconds, on any build after one of them changes. The list is maintained by hand, so a new `#include` in `sequence.h` has to be added to it (§10 Exercise 6).
+**Make the build reconfigure when the probe's inputs change.** A configure-time check runs when CMake configures, and editing a header is not something CMake configures for: it tracks the headers each object file includes, so `cmake --build` after an edit to `sequence.h` recompiles every test, and runs no probe. A mistake that only the probes can see — a failure branch that no longer calls its function — would survive an edit, a build and a full `ctest` run. The fix is the directory property `CMAKE_CONFIGURE_DEPENDS`: every file listed there is a dependency of the build system itself, so a change to one makes the next build start with *Re-running CMake*. Each check lists its probe and every header that reaches, which costs about thirty small compiles and three links, a few seconds, on any build after one of them changes. The list is maintained by hand, so a new `#include` in `sequence.h` has to be added to it (§10 Exercise 6).
 
 ## 8. Tests that pass for the wrong reason
 
@@ -154,7 +154,7 @@ What can tell them apart is a build that turns undefined behaviour into a failur
 
 **A test that agrees with itself.** The third way to pass for the wrong reason needs no mutant and no second machine to see, only a look at where the expected value comes from. `tests/convert.cpp` has to know, for each of the 256 top bytes a channel can have, what the gamma table should turn it into. The convenient expectation is the library's own answer: read the table, or paste a copy of the function that generates it into the test. Either one passes whatever the generator does, wrong included, because the test now checks that the code equals itself. An expectation is only evidence when it is computed **another way** — an *oracle* that shares nothing with the code but the definition both are meant to meet.
 
-Here the definition is `round(255 · (in/255)^2.5)`, and the library computes it by integer comparison, with no floating point allowed (see [`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §7). The test computes it with `std::pow` and `std::lround` in `double`: the rule against floating point is about the library, and a test is free to use whatever makes its expectation obviously right. The two methods fail in unrelated ways, so agreement at all 256 entries means something. Plant the most likely slip — the generator's search loses its halves and floors instead of rounding, wrong at 111 entries — and three of the five `to_bytes` cases fail ([`gamma-and-color-guide.md`](gamma-and-color-guide.md), Exercise 5). Against a pasted copy of the generator, none would.
+Here the definition is `round(255 · (in/255)^2.5)`, and the library computes it by integer comparison, with no floating point allowed (see [`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §7). The test computes it with `std::pow` and `std::lround` in `double`: the rule against floating point is about the library, and a test is free to use whatever makes its expectation obviously right. The two methods fail in unrelated ways, so agreement at all 256 entries means something. Plant the most likely slip — the generator's search loses its halves and floors instead of rounding, wrong at 111 entries — and three of the four `to_bytes` cases fail ([`gamma-and-color-guide.md`](gamma-and-color-guide.md), Exercise 5). Against a pasted copy of the generator, none would.
 
 ## 9. Tests nobody wrote by hand
 
@@ -254,18 +254,17 @@ echo '#include <stripseq/stripseq.h>' | c++ -std=c++20 -Iinclude -fsyntax-only -
 ok
 ```
 
-Now ask the per-header check:
+Now compile the generated file that holds this header's `#include` and nothing else:
 
 ```sh
-cmake --build build --target headers_default
+c++ -std=c++20 -Iinclude -fsyntax-only build/header_alone/strip.cpp
 ```
 
 ```
-FAILED: CMakeFiles/headers_default.dir/header_alone/strip.cpp.o
 include/stripseq/strip.h:65:20: error: unknown type name 'Segment'
 ```
 
-A full build would have failed here too, from a second direction: `src/strip.cpp` includes its own header first, which makes every library source a check of that one header. The generated TUs cover the headers no source puts first — `color.h`, `config.h` and the umbrella — and do not depend on that convention holding.
+A build fails here too, and from other directions first. `strip.h` is one of the headers §7's probes depend on, so the build reconfigures, and `misuse.cpp`, which includes nothing but `strip.h`, stops it there. And `src/strip.cpp` includes its own header first, which makes every library source a check of that one header. The generated TUs cover the headers that no source and no probe puts first — `arithmetic.h` and `color.h` — and do not depend on either convention holding.
 
 **Revert it.** Then try the weaker version of the same mistake: delete `#include "stripseq/config.h"` from `sequence.h` instead. Everything still compiles, `headers_default` included — `sequence.h` includes `color.h`, which includes `config.h`. **Revert that too.**
 
@@ -313,7 +312,8 @@ cmake --build build
 ```
 
 ```
-[0/1] Re-running CMake...
+[0/2] Re-checking globbed directories...
+[1/2] Re-running CMake...
 CMake Error at cmake/stripseq_compile_fail.cmake:74 (message):
   build_const.cpp compiled with STRIPSEQ_PROBE=3; expected an error over
   "sequence_has_a_zero_duration_fade".
@@ -386,7 +386,7 @@ The first five each print the failing case names from the table in §8, then a s
 
 ```
 TEST CASE:  play while playing and pause while paused change nothing
-[doctest] test cases:    107 |    106 passed | 1 failed | 1 skipped
+[doctest] test cases:      … |      … passed | 1 failed | 1 skipped
 ```
 
 The sixth prints only the summary, with nothing failed. Before reverting it, work out why no test could fail: trace `pause()` twice in a row by hand, and look at what `position()` reads while `playing_` is false.
@@ -456,13 +456,16 @@ tests/sequencer.cpp:471: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(
 tests/sequencer.cpp:471: ERROR: CHECK( seq.playhead(5000 + elapsed) == mod_loop(elapsed, longest_total_ms) ) is NOT correct!
   values: CHECK( 1728000000 == 117387264 )
   logged: elapsed := 1728000000
+
+tests/sequencer.cpp:476: ERROR: CHECK( seq.playhead(1) == mod_loop(20 * ms_per_day + 1, longest_total_ms) ) is NOT correct!
+  values: CHECK( 1728000001 == 117387265 )
 ```
 
-`-1` and `1728000000`, which is 20 days, are the low 32 bits of the elapsed time, as §8 works out. The checks at 0, 1 and 999 ms are missing from the failures because there that is the right answer, and the one at 2⁴⁰ ms because both answers are 0. The UBSan build stops at the cause instead:
+`-1` and `1728000000`, which is 20 days, are the low 32 bits of the elapsed time, as §8 works out, and the last failure is the same 20 days a millisecond later, after a pause and a second `play()`. The checks at 0, 1 and 999 ms are missing from the failures because there that is the right answer, and the one at 2⁴⁰ ms because both answers are 0. The UBSan build stops at the cause instead:
 
 ```
-include/stripseq/arithmetic.h:50:49: runtime error: division by zero
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior include/stripseq/arithmetic.h:50:49
+include/stripseq/arithmetic.h:52:49: runtime error: division by zero
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior include/stripseq/arithmetic.h:52:49
 ===============================================================================
 tests/sequencer.cpp:463:
 TEST CASE:  an empty sequence left playing does not divide by zero
@@ -480,8 +483,8 @@ arm-none-eabi-objdump -d -C "$(find build-zephyr-strip_demo-nucleo_h753zi -name 
 ```
 
 ```
-  36:	fbb0 f4f3 	udiv	r4, r0, r3
-  3a:	fb03 0014 	mls	r0, r3, r4, r0
+  30:	fbb0 f4f3 	udiv	r4, r0, r3
+  34:	fb03 0014 	mls	r0, r3, r4, r0
 ```
 
 `udiv` divides the position's high word in `r0` by the loop in `r3`, and `mls` multiplies the quotient back and subtracts it, leaving the remainder: on a Cortex-M7 the whole `%` is these two instructions, with no call to any library. The guard is back in place by now, which changes nothing here, since it only decides which loop reaches this code. With it deleted, `r3` is 0 for an empty sequence, and this `udiv` is the instruction `DIV_0_TRP` traps; the report `usage_fault()` prints begins `***** USAGE FAULT *****` and then `Division by zero` (`fault.c:505` and `:510`).
@@ -506,7 +509,7 @@ arm-none-eabi-objdump -d _udivsi3.o | grep -A3 -E '^ *10[0c]:'
  112:	4770      	bx	lr
 ```
 
-`__aeabi_uidivmod` tests the divisor in `r1` and, if it is zero, branches back to 100, which saves the dividend, sets the quotient in `r0` to 0, calls `__aeabi_idiv0` — a bare `bx lr` in the bare-metal libgcc — and pops the saved dividend into `r1`, where the remainder is returned. A remainder equal to the dividend and a quotient of 0 is exactly what arm64 produced, so a Cortex-M0 runs the mutant as the host does, with no fault and the same wrong answer. That output is from the Arm GNU Toolchain 15.3; the instructions differ between libgcc builds.
+`__aeabi_uidivmod` tests the divisor in `r1` and, if it is zero, branches back to 100, which saves the dividend, sets the quotient in `r0` to 0, calls `__aeabi_idiv0` — a bare `bx lr` in the bare-metal libgcc — and pops the saved dividend into `r1`, where the remainder is returned. A remainder equal to the dividend and a quotient of 0 is exactly what arm64 produced, so a Cortex-M0 runs the mutant as the host does, with no fault and the same wrong answer. That output is from the Arm GNU Toolchain 16.2; the instructions differ between libgcc builds.
 
 **Proves:** the same remainder returns a wrong answer, kills the process, faults the board, or is reported, depending only on the machine. A test that fails on one of them may be failing for a reason it was not written for, and one that passes on the host proves nothing about the target; the sanitizer is what makes the test mean the same thing everywhere.
 
@@ -521,17 +524,17 @@ cmake --build build --target tests_default && ./build/tests_default -tc='generat
 ```
 
 ```
-tests/fuzz.cpp:514: ERROR: hold_ms disagrees with the model
-  logged: seed 0, playhead 6069; replay with STRIPSEQ_FUZZ_SEED=0
+tests/fuzz.cpp:511: ERROR: hold_ms disagrees with the model
+  logged: seed 2, playhead 1; replay with STRIPSEQ_FUZZ_SEED=2
 ```
 
-The very first input caught it. Replay that one input, and nothing else:
+The third input caught it, the seeds being counted from 0. Replay that one input, and nothing else:
 
 ```sh
-STRIPSEQ_FUZZ_SEED=0 ./build/tests_default -tc='generated*'
+STRIPSEQ_FUZZ_SEED=2 ./build/tests_default -tc='generated*'
 ```
 
-The same two lines come back, from one input rather than twenty thousand, and they would in any variant, on any compiler. Now run the whole binary with `./build/tests_default | grep 'test cases:'`: about a dozen example cases fail as well, so this was never the harness's bug to find alone. **Revert it.**
+The same two lines come back, from one input rather than twenty thousand, and they would in any variant, on any compiler. Now run the whole binary with `./build/tests_default | grep 'test cases:'`: more than a dozen example cases fail as well, so this was never the harness's bug to find alone. **Revert it.**
 
 **Proves:** deterministic generation turns a random failure into a bug report one number long, which replays the same input in any build. A property failing alongside the examples is the usual case, not the exception.
 
@@ -551,12 +554,12 @@ cmake --build build --target tests_default && ./build/tests_default -tc='generat
 ```
 
 ```
-tests/fuzz.cpp:525: ERROR: CHECK( built * 3 >= iterations ) is NOT correct!
-  values: CHECK( 564 >= 20000 )
-  logged: built := 188
+tests/fuzz.cpp:523: ERROR: CHECK( built * 3 >= iterations ) is NOT correct!
+  values: CHECK( 504 >= 20000 )
+  logged: built := 168
 ```
 
-188 inputs out of 20,000 built a sequence, under one percent. Every property check passed — against those 188 and nothing else — and without the floor this would be a green test. **Revert it.**
+168 inputs out of 20,000 built a sequence, under one percent. Every property check passed — against those 168 and nothing else — and without the floor this would be a green test. **Revert it.**
 
 **Proves:** a generator needs a check on what it generates, not only on what the code does with it. Uniform over the type is rarely uniform over the inputs that matter.
 
@@ -572,7 +575,7 @@ cmake --build build --target tests_default
 ./build/tests_default -tc='generated*' | grep -A1 ERROR
 ```
 
-1. In `SequenceBuilder::build()`, swap the `LandingColorOnEndless` check and the `StartColorOnEndless` check below it. Every example passes, and the harness reports `build() disagrees with the model` at seed 9: an endless sequence with both colors set.
+1. In `SequenceBuilder::build()`, swap the `LandingColorOnEndless` check and the `StartColorOnEndless` check below it. Every example passes, and the harness reports `build() disagrees with the model` at seed 7: an endless sequence with both colors set.
 2. In `progress()`, change `while (duration > 65536)` to `while (duration > 131072)`. Fades from 65,537 ms to 131,072 ms now multiply unshifted, and `elapsed * full` wraps `uint32_t`. The harness reports `a fade went backwards`, and one example fails, "a fade longer than a minute stays monotonic and reaches its target". Build it under UBSan as in Exercise 9 and nothing more is reported: unsigned wrap is defined, so to a sanitizer this is not a bug at all ([`integer-arithmetic-guide.md`](integer-arithmetic-guide.md) §4).
 3. In `progress()`, change `while (duration > 65536)` to `while (duration > 65535)`. Nothing fails, and nothing fails with `STRIPSEQ_FUZZ_ITERATIONS=2000000` either.
 
