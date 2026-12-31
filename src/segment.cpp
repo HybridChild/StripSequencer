@@ -64,7 +64,7 @@ bool Segment::finished(uint16_t pixel_count, int64_t now_ms) const {
     /* Asked before any pixel. When the sequencer is not playing, paint reports
      * hold_forever, and finished() must not mistake that stillness for
      * landing. */
-    if (!sequencer_->playing() || sequencer_->sequence().total_duration_ms() == hold_forever)
+    if (!sequencer_->playing() || sequencer_->sequence().endless())
         return false;
 
     const int32_t playhead = sequencer_->playhead(now_ms);

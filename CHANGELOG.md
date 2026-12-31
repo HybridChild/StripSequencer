@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`timebase` is gone.** The playhead of a sequencer with nothing loaded now runs while it plays, where it used to stay at 0, so `seq.play(now())` is all a `ColorFn` that draws from time alone needs. Call `seq.load(no_sequence)` first if something was loaded.
 - `set_pixel_delay()` clamps a delay too large to stagger rather than refusing it, and returns nothing.
 - **`Strip::brightness()` and `SequenceBuilder::endless()` are gone.** Your code chose the brightness, so keep the number there if you need to read it back. A sequence is endless whenever `repeat()` is left out.
+- `Sequence::loop_duration_ms()` and `total_duration_ms()` are private. `at()` says what a sequence shows and for how long.
 
 ### Added
 

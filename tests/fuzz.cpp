@@ -376,19 +376,14 @@ Finding check(const uint8_t* data, size_t size) {
         return {"build() disagrees with the model", 0, false};
 
     if (error != Error::None) {
-        if (s.loop_duration_ms() != Sequence(sentinel).loop_duration_ms() ||
-            s.total_duration_ms() != Sequence(sentinel).total_duration_ms())
-            return {"a failed build() changed its output's durations", 0, false};
         for (int32_t p : edge_playheads)
             if (!same(s.at(p), sentinel.at(p)))
                 return {"a failed build() changed its output", p, false};
+        for (int32_t p : {6, 7, 20, 21})   /* the ends of its loop and of its last repeat */
+            if (!same(s.at(p), sentinel.at(p)))
+                return {"a failed build() changed its output's durations", p, false};
         return {nullptr, 0, false};
     }
-
-    if (s.loop_duration_ms() != m.loop())
-        return {"loop_duration_ms() is not the sum of the durations", 0, true};
-    if (s.total_duration_ms() != (m.repeats == 0 ? hold_forever : m.total()))
-        return {"total_duration_ms() is not loop times repeats", 0, true};
 
     const int64_t loop = m.loop();
     for (size_t n = 0; n < playheads_per_input; ++n) {
