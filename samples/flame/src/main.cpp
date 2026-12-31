@@ -120,9 +120,8 @@ int main() {
            "the colors.\n",
            static_cast<unsigned>(kPixels), STRIPSEQ_WHITE_CHANNEL ? "RGBW" : "RGB");
 
-    /* The fire is drawn from time alone, so its sequencer plays the timebase:
-     * the playhead it hands flame() counts milliseconds since play(). */
-    seq.load(timebase);
+    /* The fire is drawn from time alone, so its sequencer has nothing loaded:
+     * the playhead it hands the fire counts milliseconds since play(). */
     seq.play(k_uptime_get());
     show(0);
     return 0;

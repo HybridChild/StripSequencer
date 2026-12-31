@@ -13,8 +13,8 @@
 
 #include <stripseq/stripseq.h>
 
-/* A ColorFn, for a segment on the timebase with no stagger: it reads the
- * playhead as a time that is never negative. */
+/* A ColorFn, for a segment on a sequencer with nothing loaded and no stagger: it
+ * reads the playhead as a time that is never negative. */
 stripseq::Sample twinkle(int32_t playhead_ms, uint16_t index, uint16_t count);
 
 #endif  /* SHOWCASE_TWINKLE_H_ */

@@ -215,7 +215,7 @@ static void show_converging(Canvas& c, int64_t now) {
 }
 
 static void show_twinkle(Canvas& c, int64_t now) {
-    c.seq.load(timebase);
+    c.seq.load(no_sequence);   /* the ColorFn needs only a playhead that runs */
     c.seq.play(now);
     Segment s(0, kPixels, c.seq);
     s.set_color_fn(twinkle);
