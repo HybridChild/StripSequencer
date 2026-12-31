@@ -1,0 +1,2 @@
+/* A led-strip alias, which is all the guide asks of the devicetree. */
+#include "../../../samples/strip_demo/boards/nucleo_h753zi.overlay"

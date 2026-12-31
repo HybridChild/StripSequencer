@@ -183,6 +183,7 @@ jobs:
           west sdk install -t arm-zephyr-eabi -H -d "$ZEPHYR_SDK_INSTALL_DIR"
 
       # Every sample on every board its sample.yaml names, in every scenario
-      # it lists; each sample.yaml says why its matrix is what it is.
-      - name: Build the samples
+      # it lists; each sample.yaml says why its matrix is what it is. And the
+      # code of FEATURES.md, whose section on Zephyr only compiles here.
+      - name: Build the samples and the documents' code
         run: ./scripts/twister.sh

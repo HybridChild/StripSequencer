@@ -1,23 +1,22 @@
-/* The cookbook, compiled and run: the acceptance suite.
+/* The code of README.md and docs/FEATURES.md, compiled and run.
  *
- * Every recipe under "The recipes" in docs/COOKBOOK.md appears here verbatim,
- * and cmake/stripseq_cookbook_check.cmake fails the build's tests if one
- * drifts from the document. A recipe that needs an edit to compile is a
- * finding about the document, never a reason to edit the copy.
+ * Nothing in here is a copy. cmake/stripseq_docs.cmake writes the C++ blocks of
+ * each document to a file of its own, and this one includes both, so what the
+ * tests run is what a reader copies. The script says how it turns a block into
+ * code: the statements under a heading become a function named after it, such as
+ * run_comet().
  *
- * The recipes are fragments, so the harness supplies only what they leave out:
- * a now() reading a fake clock, each recipe's declarations at file scope, and
- * each recipe's statements in a function its test case calls exactly once.
- * They share the one seq and strip, so every test case begins with begin(),
- * which removes every segment and puts the clock back at its origin. No
- * SUBCASE appears below: doctest re-runs a test case from the top for each
- * one, and a recipe's add() would then run twice.
+ * The harness supplies only what the documents leave to the reader, such as a
+ * now(), which here reads a fake clock. The recipes share the one seq and strip,
+ * so every test case begins with begin(), which removes every segment and puts
+ * the clock back at its origin. No SUBCASE appears below: doctest re-runs a test
+ * case from the top for each one, and a recipe's add() would then run twice.
  *
  * Each recipe is checked twice over. Property assertions compare frames with
  * each other, or with the recipe's own arithmetic, so they hold in every
  * variant and say what broke. A golden hash per recipe then pins the exact
  * bytes and holds over a table of timestamps, one table of hashes per
- * behavioural configuration.
+ * behavioral configuration.
  */
 
 #include <doctest/doctest.h>
@@ -26,27 +25,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>   /* range-for over a braced list; gcc insists */
+#include <type_traits>
 
 #include <stripseq/stripseq.h>
 
 #include "support.h"
 
 /* ------------------------------------------------------------------------ */
-/* The setup, verbatim                                                      */
-/* ------------------------------------------------------------------------ */
-
-using namespace stripseq;
-
-static constexpr uint16_t kPixels = 30;
-
-static uint8_t   buffer[kPixels * Strip::bytes_per_pixel];
-static Sequencer seq;
-
-constinit static Strip strip(buffer);   // pixel count deduced from the buffer;
-                                        // segment capacity from STRIPSEQ_MAX_SEGMENTS
-
-/* ------------------------------------------------------------------------ */
-/* The harness                                                              */
+/* The documents                                                            */
 /* ------------------------------------------------------------------------ */
 
 namespace {
@@ -59,11 +45,40 @@ constexpr int64_t kOrigin = (int64_t{1} << 32) - 1000;
 
 int64_t clock_ms = kOrigin;
 
-constexpr size_t kBytes = sizeof(buffer);
+/* What the documents call and leave to the reader. */
+int64_t now() { return clock_ms; }
+void send_to_strip(const uint8_t*, size_t) {}
+void wait_for_event() {}
+void sleep_ms(uint32_t) {}
+
+uint8_t pwm[3];
+void set_pwm(uint8_t r, uint8_t g, uint8_t b) {
+    pwm[0] = r;
+    pwm[1] = g;
+    pwm[2] = b;
+}
 
 }  // namespace
 
-static int64_t now() { return clock_ms; }
+/* A namespace each, since both declare a buffer, a seq and a strip. */
+namespace readme {
+#include "readme.inc"
+}
+
+namespace features {
+#include "features.inc"
+}
+
+using namespace features;
+
+/* The declaration the guide shows is the library's own. */
+static_assert(std::is_same_v<features::ColorFn, stripseq::ColorFn>);
+
+/* ------------------------------------------------------------------------ */
+/* The harness                                                              */
+/* ------------------------------------------------------------------------ */
+
+static constexpr size_t kBytes = sizeof(buffer);
 
 /* Every test case starts here: an empty strip, and the clock at its origin.
  * load() resets a sequencer, so nothing else carries over between recipes. */
@@ -106,183 +121,102 @@ static bool all_pixels_alike() {
 }
 
 /* ------------------------------------------------------------------------ */
-/* The recipes, verbatim                                                    */
-/* ------------------------------------------------------------------------ */
-
-static constexpr auto kBlink =
-    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
-
-static void recipe_blink() {
-    seq.load(kBlink);
-    seq.play(now());
-    strip.add(Segment(0, kPixels, seq));      // pixel_delay defaults to 0
-}
-
-static constexpr auto kBreathe = SequenceBuilder<2>{}
-    .fade_to(colors::rgbwhite, 1000, Transition::EaseInOut)
-    .fade_to(colors::black,    1000, Transition::EaseInOut)
-    .build_const();
-
-static void recipe_breathe() {
-    seq.load(kBreathe);
-    seq.play(now());
-    strip.add(Segment(0, kPixels, seq));
-}
-
-static constexpr auto kComet = SequenceBuilder<2>{}
-    .hold(colors::rgbwhite, 50)
-    .fade_to(colors::black, 450)
-    .build_const();
-
-static void recipe_comet() {
-    seq.load(kComet);
-    seq.play(now());
-
-    Segment s(0, kPixels, seq);
-    s.set_pixel_delay(16);        // speed intent: 16 ms per pixel whatever the length
-    strip.add(s);
-}
-
-inline constexpr auto kRainbow = SequenceBuilder<6>{}
-    .fade_to(Color::hsv(0x2AAA, 255, 255), 500)   // red   -> yellow
-    .fade_to(Color::hsv(0x5555, 255, 255), 500)   //       -> green
-    .fade_to(Color::hsv(0x8000, 255, 255), 500)   //       -> cyan
-    .fade_to(Color::hsv(0xAAAA, 255, 255), 500)   //       -> blue
-    .fade_to(Color::hsv(0xD555, 255, 255), 500)   //       -> magenta
-    .fade_to(Color::hsv(0x0000, 255, 255), 500)   //       -> red
-    .build_const();
-
-static void recipe_rainbow() {
-    seq.load(kRainbow);
-    seq.play(now());
-
-    Segment s(0, kPixels, seq);
-    s.spread(3000);               // the whole wheel across the segment
-    strip.add(s);
-}
-
-static void recipe_static_gradient() {
-    seq.load(kRainbow);
-    seq.seek(0);                  // seeked, never played: the playhead does not move
-
-    Segment s(0, kPixels, seq);
-    s.spread(3000);
-    strip.add(s);
-}
-
-static constexpr auto kWipe = SequenceBuilder<1>{}
-    .start_color(colors::black)
-    .fade_to(colors::green, 200)
-    .landing_color(colors::green)
-    .repeat(1)
-    .build_const();
-
-static void recipe_wipe() {
-    seq.load(kWipe);
-    seq.play(now());
-
-    Segment s(0, kPixels, seq);
-    s.set_pixel_delay(30);
-    strip.add(s);
-}
-
-static constexpr auto kProgress = SequenceBuilder<1>{}
-    .start_color(colors::black)
-    .fade_to(colors::red, 10)
-    .landing_color(colors::red)
-    .repeat(1)
-    .build_const();
-
-static void recipe_progress_bar() {
-    seq.load(kProgress);
-
-    Segment s(0, kPixels, seq);
-    s.set_pixel_delay(10);
-    strip.add(s);
-}
-
-// Called whenever the value changes.
-void set_progress(uint8_t percent) {
-    seq.seek(static_cast<int32_t>(percent) * kPixels * 10 / 100);
-}
-
-static Sequencer seq_a, seq_b;   // loaded and started as above
-
-static void recipe_two_halves_different() {
-    strip.add(Segment(0,  15, seq_a));
-    strip.add(Segment(15, 15, seq_b));
-}
-
-static void recipe_two_halves_converging() {
-    Segment left(0, 15, seq);
-    Segment right(15, 15, seq);
-    left.set_pixel_delay(20);
-    right.set_pixel_delay(-20);
-    strip.add(left);
-    strip.add(right);
-}
-
-static constexpr auto kTwinkle = SequenceBuilder<2>{}
-    .fade_to(colors::rgbwhite, 80)
-    .fade_to(colors::black, 1900)
-    .build_const();
-
-// Each pixel looks at a place of its own in the 1980 ms loop.
-static Sample scattered(int32_t playhead_ms, uint16_t index, uint16_t /*count*/) {
-    return kTwinkle.at(playhead_ms - static_cast<int32_t>(hash(index) % 1980));
-}
-
-static void recipe_twinkle() {
-    seq.load(kTwinkle);
-    seq.play(now());
-
-    Segment s(0, kPixels, seq);
-    s.set_color_fn(scattered);
-    strip.add(s);
-}
-
-static Sequencer breathe_seq;
-static Sequencer alert_seq;
-
-static constexpr auto kBackground = SequenceBuilder<2>{}
-    .fade_to(colors::blue,  1500, Transition::EaseInOut)
-    .fade_to(colors::black, 1500, Transition::EaseInOut)
-    .build_const();
-
-void start_background() {
-    breathe_seq.load(kBackground);
-    breathe_seq.play(now());
-    strip.add(Segment(0, kPixels, breathe_seq));    // first in the list, painted first
-}
-
-static constexpr auto kAlert = SequenceBuilder<2>{}
-    .hold(colors::red,   120)
-    .hold(colors::black, 120)
-    .repeat(3)
-    .build_const();
-
-void raise_alert() {
-    alert_seq.load(kAlert);
-    alert_seq.play(now());
-    strip.remove(alert_seq);                        // the one still showing, if any
-    strip.add(Segment(0, kPixels, alert_seq));      // added last, so painted on top
-}
-
-/* The recipe's part of the frame loop. */
-static void alert_frame() {
-    if (strip.finished(alert_seq, now()))
-        strip.remove(alert_seq);
-}
-
-void cancel_alert() { strip.remove(alert_seq); }
-
-/* ------------------------------------------------------------------------ */
 /* Properties                                                               */
 /* ------------------------------------------------------------------------ */
 
+TEST_CASE("Playing a sequence: four calls, and the playhead stands where the last put it") {
+    begin();
+    run_playing_a_sequence();
+    CHECK_FALSE(seq.playing());
+    CHECK(seq.playhead(now()) == 250);
+}
+
+TEST_CASE("The clock: a 32-bit tick extends across its wrap") {
+    Clock64 extend;
+    CHECK(extend(UINT32_MAX - 99) == int64_t{UINT32_MAX} - 99);
+    CHECK(extend(UINT32_MAX) == int64_t{UINT32_MAX});
+    CHECK(extend(0) == int64_t{1} << 32);
+    CHECK(extend(4000) == (int64_t{1} << 32) + 4000);
+}
+
+TEST_CASE("Drawing with a function: sparkle keeps its hold, and lights about an eighth") {
+    begin();
+    run_drawing_with_a_function_2();
+
+    /* 30 pixels in 200 slots of 128 ms. The picture stays as it is for the
+     * whole of the hold, and is drawn from the time alone. */
+    int lit = 0;
+    uint8_t before[kBytes];
+    for (int64_t slot = 0; slot < 200; ++slot) {
+        CHECK(render_at(slot * 128) == 128);
+        copy_frame(before);
+        for (uint16_t i = 0; i < kPixels; ++i)
+            lit += shows(buffer, i, colors::rgbwhite) ? 1 : 0;
+        CHECK(render_at(slot * 128 + 127) == 1);
+        CHECK(same_bytes(buffer, before, kBytes));
+    }
+    CHECK(lit > 600);
+    CHECK(lit < 900);   /* an eighth is 750 */
+}
+
+TEST_CASE("Brightness and gamma: a channel goes dark below the brightness the guide names") {
+    const struct {
+        uint8_t channel, first_lit;
+    } rows[] = {{255, 22}, {128, 43}, {64, 87}};
+    for (const auto& row : rows) {
+        uint8_t out[Strip::bytes_per_pixel];
+        CAPTURE(row.channel);
+        to_bytes(Color::rgb8(row.channel, 0, 0), static_cast<uint8_t>(row.first_lit - 1), out);
+        CHECK(out[0] == 0);
+        to_bytes(Color::rgb8(row.channel, 0, 0), row.first_lit, out);
+        CHECK(out[0] > 0);
+    }
+}
+
+TEST_CASE("Solid color: never drawn twice, unless someone plays it") {
+    begin();
+    run_solid_color();
+    CHECK(render_at(0) == hold_forever);
+    CHECK(all_pixels_alike());
+    CHECK(shows(buffer, 0, colors::blue));
+
+    /* What the recipe warns about: the same picture, and a wake-up a second. */
+    seq.play(now());
+    CHECK(render_at(0) == 1000);
+    CHECK(render_at(1000) == 1000);
+    CHECK(shows(buffer, 0, colors::blue));
+}
+
+TEST_CASE("Fading to a new color: each fade starts from the color that shows, and lands") {
+    begin();
+    run_solid_color();
+    render_at(0);
+    strip.remove(seq);
+    run_fading_to_a_new_color();
+
+    /* The first from the solid blue. */
+    render_at(0);
+    CHECK(shows(buffer, 0, colors::blue));
+
+    /* The second from the middle of the first, without a jump. */
+    uint8_t before[kBytes];
+    CHECK(render_at(150) == 0);
+    copy_frame(before);
+    CHECK_FALSE(shows(buffer, 0, colors::blue));
+    CHECK_FALSE(shows(buffer, 0, colors::green));
+    show_status(colors::red);
+    render_at(150);
+    CHECK(same_bytes(buffer, before, kBytes));
+
+    CHECK(render_at(449) == 0);
+    CHECK(render_at(450) == hold_forever);
+    CHECK(all_pixels_alike());
+    CHECK(shows(buffer, 0, colors::red));
+}
+
 TEST_CASE("Blink: the whole strip alternates red and black every 500 ms") {
     begin();
-    recipe_blink();
+    run_blink();
 
     for (int64_t k = 0; k < 8; ++k) {
         const Color want = k % 2 == 0 ? colors::red : colors::black;
@@ -298,7 +232,7 @@ TEST_CASE("Blink: the whole strip alternates red and black every 500 ms") {
 
 TEST_CASE("Breathe: black, rising to white at 1000 ms, falling to black at 2000") {
     begin();
-    recipe_breathe();
+    run_breathe();
 
     uint8_t previous[kBytes];
     render_at(0);
@@ -330,7 +264,7 @@ TEST_CASE("Breathe: black, rising to white at 1000 ms, falling to black at 2000"
 
 TEST_CASE("Comet: brightness falls monotonically back from the head") {
     begin();
-    recipe_comet();
+    run_comet();
 
     for (int64_t t = 0; t < 3000; t += 7) {
         render_at(t);
@@ -358,7 +292,7 @@ TEST_CASE("Comet: brightness falls monotonically back from the head") {
 
 TEST_CASE("Rainbow cycle: each pixel shows what its predecessor showed 100 ms earlier") {
     begin();
-    recipe_rainbow();
+    run_rainbow();
 
     /* 3000 ms over 30 pixels is exactly 100 each, so the comparison is exact,
      * and the seam on the ring obeys the same rule as every other pair. */
@@ -376,7 +310,7 @@ TEST_CASE("Rainbow cycle: each pixel shows what its predecessor showed 100 ms ea
 
 TEST_CASE("Static gradient: the same frame at any time, held forever") {
     begin();
-    recipe_static_gradient();
+    run_static_gradient();
 
     uint8_t first[kBytes];
     CHECK(render_at(0) == hold_forever);
@@ -388,7 +322,7 @@ TEST_CASE("Static gradient: the same frame at any time, held forever") {
 
 TEST_CASE("Wipe: green lands pixel by pixel, and stays until its segment is removed") {
     begin();
-    recipe_wipe();
+    run_wipe();
 
     /* The last pixel lags 29 x 30 ms and its fade is 200. */
     constexpr int64_t landed = 200 + 29 * 30;
@@ -434,7 +368,7 @@ static bool part_lit(uint16_t i) {
 
 TEST_CASE("Progress bar: the playhead is the value") {
     begin();
-    recipe_progress_bar();
+    run_progress_bar();
 
     set_progress(0);
     render_at(0);
@@ -466,18 +400,32 @@ TEST_CASE("Progress bar: the playhead is the value") {
         CHECK(shows(buffer, i, colors::red));
 }
 
-/* Blink on seq_a and Comet on seq_b, which the recipe leaves to the caller. */
-static void start_halves() {
-    seq_a.load(kBlink);
-    seq_a.play(now());
-    seq_b.load(kComet);
-    seq_b.play(now());
+TEST_CASE("Meter: green at one end, red at the other, and lit as far as the bar") {
+    begin();
+    run_meter();
+
+    set_progress(100);
+    CHECK(render_at(0) == hold_forever);   /* nothing is playing */
+    CHECK(shows(buffer, 0, colors::green));
+    CHECK(shows(buffer, kPixels - 1, colors::red));
+    uint8_t full[kBytes];
+    copy_frame(full);
+
+    /* 75 of 300 ms, as for the progress bar: pixel 7 is half lit. */
+    set_progress(25);
+    render_at(0);
+    for (uint16_t i = 0; i < 7; ++i)
+        CHECK(same_pixel(buffer, i, full, i));
+    CHECK(no_brighter(buffer, 7, full, 7));
+    CHECK_FALSE(same_pixel(buffer, 7, full, 7));
+    CHECK_FALSE(shows(buffer, 7, colors::black));
+    for (uint16_t i = 8; i < kPixels; ++i)
+        CHECK(shows(buffer, i, colors::black));
 }
 
-TEST_CASE("Two halves, different animations: each half paints what it paints alone") {
+TEST_CASE("Two animations side by side: each half paints what it paints alone") {
     begin();
-    start_halves();
-    recipe_two_halves_different();
+    run_two_animations_side_by_side();
 
     uint8_t alone_a[kBytes];
     uint8_t alone_b[kBytes];
@@ -503,16 +451,9 @@ TEST_CASE("Two halves, different animations: each half paints what it paints alo
     }
 }
 
-/* Comet on seq: a stagger is what shows the direction. */
-static void start_converging() {
-    seq.load(kComet);
-    seq.play(now());
-}
-
-TEST_CASE("Two halves, converging: a reflection, moving one pixel toward the centre every 20 ms") {
+TEST_CASE("Two halves converging: a reflection, moving one pixel toward the center every 20 ms") {
     begin();
-    start_converging();
-    recipe_two_halves_converging();
+    run_two_halves_converging();
 
     uint8_t before[kBytes];
     for (int64_t t = 0; t < 3000; t += 13) {
@@ -529,7 +470,7 @@ TEST_CASE("Two halves, converging: a reflection, moving one pixel toward the cen
 
 TEST_CASE("Twinkle: thirty distinct phases, all inside the loop") {
     begin();
-    recipe_twinkle();
+    run_twinkle();
 
     /* White for one instant in each loop, so a loop is 1980 ms. */
     REQUIRE(kTwinkle.at(80).color == colors::rgbwhite);
@@ -542,9 +483,9 @@ TEST_CASE("Twinkle: thirty distinct phases, all inside the loop") {
     }
 
     /* Distinct is not enough: a multiplicative hash reduced by % gives thirty
-     * distinct offsets whose neighbours sit one of only two distances apart,
+     * distinct offsets whose neighbors sit one of only two distances apart,
      * and the strip fires as a chase. Unrelated phases make nearly every
-     * neighbour's distance its own. */
+     * neighbor's distance its own. */
     int32_t steps[kPixels - 1];
     int distinct_steps = 0;
     for (uint16_t i = 0; i + 1 < kPixels; ++i) {
@@ -576,7 +517,7 @@ TEST_CASE("Twinkle: thirty distinct phases, all inside the loop") {
 /* The breathe painted alone, on a strip of its own, at the current now(). */
 static void render_breathe_alone(uint8_t (&into)[kBytes]) {
     Strip scratch(into);
-    REQUIRE(scratch.add(Segment(0, kPixels, breathe_seq)));
+    REQUIRE(scratch.add(Segment(0, kPixels, background_seq)));
     scratch.render(now());
 }
 
@@ -594,14 +535,14 @@ TEST_CASE("Alert over a background: the breathe resumes where it would have been
     /* It ends on 120 ms of black, which covers the breathe to the last. */
     uint8_t alone[kBytes];
     clock_ms = kOrigin + 400 + 719;
-    alert_frame();
+    run_alert_over_a_background_2();
     render_at(400 + 719);
     render_breathe_alone(alone);
     CHECK(shows(buffer, 0, colors::black));
     CHECK_FALSE(same_bytes(buffer, alone, kBytes));
 
     clock_ms = kOrigin + 400 + 720;
-    alert_frame();
+    run_alert_over_a_background_2();
     for (int64_t t = 400 + 720; t < 7000; t += 41) {
         render_at(t);
         render_breathe_alone(alone);
@@ -639,15 +580,29 @@ TEST_CASE("Alert over a background: raising it again restarts it rather than sta
      * the first raise would have ended. */
     uint8_t alone[kBytes];
     clock_ms = kOrigin + 700 + 719;
-    alert_frame();
+    run_alert_over_a_background_2();
     render_at(700 + 719);
     CHECK(shows(buffer, 0, colors::black));
 
     clock_ms = kOrigin + 700 + 720;
-    alert_frame();
+    run_alert_over_a_background_2();
     render_at(700 + 720);
     render_breathe_alone(alone);
     CHECK(same_bytes(buffer, alone, kBytes));
+}
+
+TEST_CASE("A single LED: what it shows is what a strip would") {
+    begin();
+    run_a_single_led();
+    run_breathe();
+    for (int64_t t = 0; t <= 2000; t += 50) {
+        const uint32_t hold = render_at(t);
+        run_a_single_led_2();
+        CHECK(led.render(now()) == hold);
+        CHECK(pwm[0] == buffer[0]);
+        CHECK(pwm[1] == buffer[1]);
+        CHECK(pwm[2] == buffer[2]);
+    }
 }
 
 /* ------------------------------------------------------------------------ */
@@ -674,7 +629,13 @@ uint32_t fnv1a(uint32_t h, uint8_t byte) { return (h ^ byte) * kFnvPrime; }
 void raise_alert_at_500(size_t /*frame*/, int64_t offset) {
     if (offset == 500)
         raise_alert();
-    alert_frame();
+    run_alert_over_a_background_2();
+}
+
+/* In the middle of the first fade, whose own color is where this one starts. */
+void show_red_at_100(size_t /*frame*/, int64_t offset) {
+    if (offset == 100)
+        show_status(colors::red);
 }
 
 /* The Progress bar's sequencer is never played, so the timestamps alone would
@@ -693,28 +654,21 @@ struct Recipe {
     void (*before_frame)(size_t frame, int64_t offset);   /* may be null */
 };
 
-void start_blink() { recipe_blink(); }
-void start_two_halves_different() {
-    start_halves();
-    recipe_two_halves_different();
-}
-void start_two_halves_converging() {
-    start_converging();
-    recipe_two_halves_converging();
-}
-
 constexpr Recipe kRecipes[] = {
-    {"Blink",                         start_blink,                  nullptr},
-    {"Breathe",                       recipe_breathe,               nullptr},
-    {"Comet",                         recipe_comet,                 nullptr},
-    {"Rainbow cycle",                 recipe_rainbow,               nullptr},
-    {"Static gradient",               recipe_static_gradient,       nullptr},
-    {"Wipe",                          recipe_wipe,                  nullptr},
-    {"Progress bar",                  recipe_progress_bar,          walk_progress},
-    {"Two halves, different",         start_two_halves_different,   nullptr},
-    {"Two halves, converging",        start_two_halves_converging,  nullptr},
-    {"Twinkle",                       recipe_twinkle,               nullptr},
-    {"Alert over a background",       start_background,             raise_alert_at_500},
+    {"Solid color",                 run_solid_color,                 nullptr},
+    {"Fading to a new color",       run_fading_to_a_new_color,       show_red_at_100},
+    {"Blink",                       run_blink,                       nullptr},
+    {"Breathe",                     run_breathe,                     nullptr},
+    {"Comet",                       run_comet,                       nullptr},
+    {"Rainbow",                     run_rainbow,                     nullptr},
+    {"Static gradient",             run_static_gradient,             nullptr},
+    {"Wipe",                        run_wipe,                        nullptr},
+    {"Progress bar",                run_progress_bar,                walk_progress},
+    {"Meter",                       run_meter,                       walk_progress},
+    {"Twinkle",                     run_twinkle,                     nullptr},
+    {"Two animations side by side", run_two_animations_side_by_side, nullptr},
+    {"Two halves converging",       run_two_halves_converging,       nullptr},
+    {"Alert over a background",     start_background,                raise_alert_at_500},
 };
 
 constexpr size_t kRecipeCount = sizeof(kRecipes) / sizeof(kRecipes[0]);
@@ -746,30 +700,36 @@ uint32_t golden_hash(const Recipe& recipe) {
  * deliberately, with the skipped case below, and review the diff. */
 #if !STRIPSEQ_WHITE_CHANNEL
 constexpr uint32_t kGolden[] = {
+    0x5DA56C8Du,  /* Solid color */
+    0x0032418Fu,  /* Fading to a new color */
     0x2E7AF85Du,  /* Blink */
     0x6D65D87Fu,  /* Breathe */
     0x47EB87BCu,  /* Comet */
-    0x1B564ABFu,  /* Rainbow cycle */
+    0x1B564ABFu,  /* Rainbow */
     0x16368FF5u,  /* Static gradient */
     0x36B89F90u,  /* Wipe */
     0x485069ECu,  /* Progress bar */
-    0x2BE780C7u,  /* Two halves, different */
-    0xCE36F069u,  /* Two halves, converging */
+    0xC085F950u,  /* Meter */
     0x49A0F6BFu,  /* Twinkle */
+    0x2BE780C7u,  /* Two animations side by side */
+    0xCE36F069u,  /* Two halves converging */
     0xF6536567u,  /* Alert over a background */
 };
 #else
 constexpr uint32_t kGolden[] = {
+    0x179CAED5u,  /* Solid color */
+    0x76B96979u,  /* Fading to a new color */
     0x6B34857Fu,  /* Blink */
     0x708BDB15u,  /* Breathe */
     0xAE9C2180u,  /* Comet */
-    0x453F37AFu,  /* Rainbow cycle */
+    0x453F37AFu,  /* Rainbow */
     0xDC6FC5A5u,  /* Static gradient */
     0xE4FFEE26u,  /* Wipe */
     0x9F3FF124u,  /* Progress bar */
-    0xEFD09AE5u,  /* Two halves, different */
-    0x0EDAA2A5u,  /* Two halves, converging */
+    0x558B90C0u,  /* Meter */
     0x9BFC22C7u,  /* Twinkle */
+    0xEFD09AE5u,  /* Two animations side by side */
+    0x0EDAA2A5u,  /* Two halves converging */
     0xF2C98435u,  /* Alert over a background */
 };
 #endif

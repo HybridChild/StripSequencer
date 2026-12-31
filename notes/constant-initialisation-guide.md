@@ -131,7 +131,7 @@ note: 'teal' was not declared 'constexpr'
 
 Adding `const` does not rescue it. The language's old exception — a `const` variable of *integral or enumeration* type with a constant initialiser is usable in constant expressions — still applies to `constinit const int`, which is why the misconception survives. It does not extend to class types.
 
-So the two keywords split the territory cleanly. A sequence's table never changes after the compiler builds it, so it wants `constexpr`: in flash, and readable by `static_assert`. A `Strip` is the opposite — its segment list and brightness change constantly at run time, so it cannot be `const`, but it must still not run a constructor before `main`. That is exactly `constinit`, and it is how the cookbook declares one:
+So the two keywords split the territory cleanly. A sequence's table never changes after the compiler builds it, so it wants `constexpr`: in flash, and readable by `static_assert`. A `Strip` is the opposite — its segment list and brightness change constantly at run time, so it cannot be `const`, but it must still not run a constructor before `main`. That is exactly `constinit`, and it is how FEATURES.md declares one:
 
 ```cpp
 static uint8_t buffer[11 * Strip::bytes_per_pixel];
@@ -152,7 +152,7 @@ C++17's inline variables fix this. `inline` gives the variable external linkage 
 inline constexpr Color red = Color::rgb8(255, 0, 0);
 ```
 
-and why the cookbook's shared rainbow is `inline constexpr auto kRainbow = SequenceBuilder<6>{}…build_const();`, and so is the library's own empty sequence, which every sequencer points at until something is loaded. All are constant-initialised into flash, nothing runs before `main`, and there is one of each in the image however many files use them.
+and why the library's own empty sequence, which every sequencer points at until something is loaded, is `inline constexpr` too. A sequence that several files load belongs in a header, declared the same way. All are constant-initialised into flash, nothing runs before `main`, and there is one of each in the image however many files use them.
 
 ## 7. The function-local static
 

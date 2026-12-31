@@ -4,7 +4,7 @@ A library for animating addressable LED strips. It targets short strips (tens of
 
 This document explains the animation mechanism first and in detail, because that mechanism is the whole design — almost everything else is a consequence of it. Language and implementation specifics are deliberately pushed to the back.
 
-How it is called — how the pieces relate, what one frame does, and every cookbook recipe below written as real code — is in [COOKBOOK.md](COOKBOOK.md). The declarations, each with the reasoning behind it, are in [`include/stripseq/`](../include/stripseq/).
+How it is called, with every cookbook recipe below written as real code, is in [FEATURES.md](FEATURES.md). The declarations, each with the reasoning behind it, are in [`include/stripseq/`](../include/stripseq/).
 
 ## Contents
 
@@ -267,7 +267,7 @@ Every one of these uses the same mechanism, and all but the last differ only in 
 
 **Progress bar** — this one is the least obvious and the best demonstration that the mechanism is doing real work. Take a finite sequence with `start_color` black, a single 10 ms linear fade to the bar color, and `landing_color` the bar color. Never play the sequencer, and set `pixel_delay = 10 ms`. Now `seek(value × pixel_count × 10 ms)`.
 
-Pixels below the threshold have playheads past the end, so they show the bar color. Pixels above it have negative playheads, so they show black. The one pixel straddling the boundary lands inside the 10 ms fade and shows a partial brightness — a smooth sub-pixel edge, for free. Want a bar whose color changes along its length? More steps will not do it, since a pixel's color follows its distance from the edge rather than its place on the strip; [draw it with a function](FEATURES.md#drawing-with-a-function-colorfn) that takes how lit a pixel is from its playhead and its color from its index. No meter code exists anywhere in the library.
+Pixels below the threshold have playheads past the end, so they show the bar color. Pixels above it have negative playheads, so they show black. The one pixel straddling the boundary lands inside the 10 ms fade and shows a partial brightness — a smooth sub-pixel edge, for free. Want a bar whose color changes along its length? More steps will not do it, since a pixel's color follows its distance from the edge rather than its place on the strip; [draw it with a function](FEATURES.md#meter) that takes how lit a pixel is from its playhead and its color from its index. No meter code exists anywhere in the library.
 
 **Two halves, different animations** — two segments over the same strip covering pixels 0–14 and 15–29, each with its own sequencer.
 

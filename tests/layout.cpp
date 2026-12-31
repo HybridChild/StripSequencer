@@ -49,7 +49,7 @@ static_assert(STRIPSEQ_MAX_SEGMENTS == 4, STRIPSEQ_DEFAULT_MSG);
 #endif
 
 /* File scope, constinit: the ground rule is that nothing in this library runs
- * before main(), and a Strip declared the way the cookbook declares one is the
+ * before main(), and a Strip declared the way the documents declare one is the
  * case that would break it first. If Strip's constructor ever stops being a
  * constant expression, this line stops compiling. */
 [[maybe_unused]] static uint8_t buffer[11 * Strip::bytes_per_pixel];

@@ -437,7 +437,7 @@ constexpr auto wipe = SequenceBuilder<1>{}
                               .repeat(1)
                               .build_const();
 
-/* The cookbook's extender: call at least once per 49.7 days. */
+/* The extender in FEATURES.md: call at least once per 49.7 days. */
 struct Clock64 {
     uint32_t last = 0;
     int64_t  total = 0;

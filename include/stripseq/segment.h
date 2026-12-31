@@ -36,7 +36,7 @@ namespace stripseq::inline STRIPSEQ_SETTINGS {
  *                exactly as long as one driven by a step list.
  *
  * Where a pixel looks on the timeline is a ColorFn's to change as well as what
- * it finds there, since at() answers for any playhead: the cookbook's Twinkle
+ * it finds there, since at() answers for any playhead: Twinkle in FEATURES.md
  * asks its sequence about playhead_ms - hash(index) % loop. The price is that
  * such a function names its sequence, and does not follow the sequencer to
  * another one. */
