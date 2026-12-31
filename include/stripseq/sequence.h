@@ -28,7 +28,7 @@
 #include "stripseq/color.h"
 #include "stripseq/config.h"
 
-namespace stripseq {
+namespace stripseq::inline STRIPSEQ_SETTINGS {
 
 /* The curve a fade follows. */
 enum class Transition : uint8_t { Linear, EaseIn, EaseOut, EaseInOut };

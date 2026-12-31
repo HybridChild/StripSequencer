@@ -2,18 +2,15 @@
  * the configuration, checked against what the build asked for.
  *
  * The static_asserts at the top are the load-bearing part. The first set exists
- * for one specific failure. If `target_compile_definitions` in
- * cmake/stripseq_variant.cmake were PRIVATE rather than PUBLIC, the library
- * would compile against an eight-byte Color while the tests compiled against a
- * six-byte one -- and the two would link cleanly, because
- * Color::rgb(uint16_t, uint16_t, uint16_t) mangles identically either way.
- * Neither the compiler nor the linker can see that; the result is a binary that
- * writes past its own pixels.
+ * for one specific failure: a variant whose definitions reach nobody, because
+ * cmake/stripseq_variant.cmake no longer passes them on. The library and the
+ * tests are then both built at the defaults. They agree, so they link, and the
+ * whole suite passes under the name of a configuration that was never built.
  *
  * So the variant helper hands the *test* target a second, independent copy of
- * each definition, named STRIPSEQ_EXPECT_*. The library gets its copy through
- * the PUBLIC one. If the PUBLIC propagation ever breaks, the two disagree here
- * and the build stops with the message below.
+ * each definition, named STRIPSEQ_EXPECT_*, and the two are compared here. A
+ * definition that reaches the library alone fails here as well, with a message
+ * that says where to look, where the linker could only name what is missing.
  */
 
 #include <doctest/doctest.h>

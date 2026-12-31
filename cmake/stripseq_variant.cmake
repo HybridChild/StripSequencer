@@ -35,10 +35,8 @@ function(stripseq_add_variant name)
     target_include_directories(${lib} PUBLIC ${STRIPSEQ_INCLUDE_DIR})
     target_compile_features(${lib} PUBLIC cxx_std_20)
 
-    # PUBLIC is load-bearing: it propagates to ${exe}, so the tests cannot
-    # disagree with the library about the layout of Color. They would link
-    # anyway if they did -- the mangled names do not change -- so nothing
-    # downstream would catch it. tests/layout.cpp is what catches it here.
+    # PUBLIC, so that the definitions reach ${exe} too: tests compiled with
+    # other settings than the library do not link against it.
     target_compile_definitions(${lib} PUBLIC ${ARGN})
 
     # PRIVATE: our warnings are not a consumer's problem.
@@ -54,11 +52,11 @@ function(stripseq_add_variant name)
     target_compile_options(${exe} PRIVATE ${STRIPSEQ_WARNINGS})
 
     # The same definitions again, renamed, straight onto the test target -- a
-    # second path that does not go through the PUBLIC propagation above.
-    # tests/layout.cpp compares the two, which is the only way the PRIVATE
-    # mistake can be caught: with it, the library sees STRIPSEQ_WHITE_CHANNEL=1
-    # and the tests do not, and the mismatch is invisible to compiler and
-    # linker alike.
+    # second path that does not go through the line above. tests/layout.cpp
+    # compares the two, which is the only way to notice a definition that
+    # reached neither the library nor the tests: they agree with each other, at
+    # the defaults, so they link, and every test passes under the name of a
+    # variant that was never built.
     set(expect "")
     foreach(def IN LISTS ARGN)
         string(REPLACE "STRIPSEQ_" "STRIPSEQ_EXPECT_" renamed "${def}")

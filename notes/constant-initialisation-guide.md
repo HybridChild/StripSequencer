@@ -92,7 +92,7 @@ consteval SequenceBuf<N> build_const() const {
 On the valid path the compiler never reaches a call, so the evaluation succeeds. On an invalid path it reaches exactly one, and the diagnostic names it:
 
 ```
-sequence.h:364:46: error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
+sequence.h:355:46: error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 Three details carry most of the weight.
@@ -240,7 +240,7 @@ xcxx -c init.cpp
 
 ```
 error: 'constinit' variable 'at_startup' does not have a constant initializer
-error: call to non-'constexpr' function 'stripseq::SequenceBuf<2> make()'
+error: call to non-'constexpr' function 'stripseq::rgb_4_segments::SequenceBuf<2> make()'
 ```
 
 **Proves:** `constinit` is a check, not an optimisation. It cannot make `make()` run at compile time; it can only refuse to let the object be dynamically initialised without anyone noticing.
@@ -289,7 +289,7 @@ xcxx -c invalid.cpp
 ```
 
 ```
-include/stripseq/sequence.h:364:46: error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
+include/stripseq/sequence.h:355:46: error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 Change the `0` to `500` and it compiles. Then try each of the other mistakes — no steps, `.repeat(0)`, `.landing_color(…)` on an endless sequence — and read which function each one names.
@@ -324,9 +324,9 @@ xcxx -O0 -c runtime.cpp && arm-none-eabi-nm -C runtime.o | grep invalid_sequence
 ```
 
 ```
-         U stripseq::invalid_sequence::sequence_has_no_steps()
-         U stripseq::invalid_sequence::sequence_repeat_count_is_zero()
-         U stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()
+         U stripseq::rgb_4_segments::invalid_sequence::sequence_has_no_steps()
+         U stripseq::rgb_4_segments::invalid_sequence::sequence_repeat_count_is_zero()
+         U stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()
          ... eight in all
 ```
 
@@ -335,7 +335,7 @@ xcxx -c runtime.cpp && arm-none-eabi-nm -C runtime.o | grep invalid_sequence
 ```
 
 ```
-         U stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()
+         U stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()
 ```
 
 Both compile. At `-O0` the object references all eight failure functions, because the `switch` is now ordinary code and every branch is a real call; at `-Os` the optimiser folds the builder and only the branch it can prove is taken survives. Either way the first sign of trouble is a linker saying a symbol is undefined, and only one of the two tells you which mistake you made. Change `fade_to(colors::red, 0)` to `hold(colors::red, 500)` and both versions compile and reference none of them: GCC happened to evaluate this call at compile time, which it was free to do and equally free not to. So the invalid sequence was caught late and by accident, and whether the valid one costs anything at run time is now up to the optimiser. **Revert the header.**

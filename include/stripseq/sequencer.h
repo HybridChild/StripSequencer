@@ -38,7 +38,7 @@
 
 #include "stripseq/sequence.h"
 
-namespace stripseq {
+namespace stripseq::inline STRIPSEQ_SETTINGS {
 
 /* A clock reading narrow enough to wrap while a device runs: 32-bit
  * milliseconds roll over after 49.7 days. Every function that takes now_ms

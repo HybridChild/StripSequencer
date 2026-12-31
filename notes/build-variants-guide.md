@@ -23,11 +23,11 @@ This library has two compile-time macros, and it is tempting to treat them as on
 #define STRIPSEQ_WHITE_CHANNEL 0    /* 1 adds the fourth channel everywhere */
 ```
 
-The first changes **how big an array is**. Code compiled with `STRIPSEQ_MAX_SEGMENTS=4` and code compiled with `=16` still agree about what a `Segment` is and what painting one does; they disagree only about a capacity, and every function still means the same thing.
+The first changes **how big an array is**. Code compiled with `STRIPSEQ_MAX_SEGMENTS=4` and code compiled with `=16` has the same `Segment` and paints it the same way. The loops run to a different limit, and that is all.
 
 The second changes **what the code is**. `STRIPSEQ_WHITE_CHANNEL` adds a member to `Color`, which changes `sizeof(Color)`, the size of every step, the layout of everything containing one, and `Strip::bytes_per_pixel`.
 
-The line between the two is not "does it affect behaviour" — both do. It is **whether two translation units compiled with different values can be linked into one program without lying to each other**. For a capacity, mostly yes. For a layout, never, and silently: as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6 shows, the two halves export identical symbols and link cleanly.
+The line between the two is not "does it affect behaviour" — both do. Nor is it whether two values can be mixed in one program: neither can, since a `Strip` changes size with both, and this library makes either mix a link error ([`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §7). The line is **what a test of one value tells you about another**. For a capacity, nearly everything, because it is the same code running to a different limit. For a layout, much less: every type is a different size, and parts of the code exist in one setting and not the other.
 
 ## 2. Why the layout knob is a macro at all
 
@@ -81,7 +81,7 @@ stripseq_add_variant(tight  STRIPSEQ_MAX_SEGMENTS=2)
 
 Not setting it is still only half of testing it, because compiling a value is not checking it. Every test reads the macros it was compiled with, so a mistyped default builds a different library that agrees with itself, and the whole suite passes. What checks the value is a second copy of it held somewhere else: `tests/layout.cpp` writes the documented defaults out again and asserts them in every variant that leaves a knob unset. It is the move [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §7 makes for propagation — an expectation that does not come from the mechanism under test — and changing a default then means changing it in both places, which is right for a decision about every consumer's build.
 
-**The third call is not another setting of the behavioural macro.** `tight` exists because the capacity macro, while safe to share, is still a place where code quietly assumes the default: a loop bounded by a literal `4`, a test that hardcodes how many segments fit. One cheap variant at an awkward value catches that class of mistake, and it does not have to be repeated for each channel count — the capacity does not interact with the layout, so one sample is enough.
+**The third call is not another setting of the behavioural macro.** `tight` exists because the capacity macro, though it changes no code, is still a place where code quietly assumes the default: a loop bounded by a literal `4`, a test that hardcodes how many segments fit. One cheap variant at an awkward value catches that class of mistake, and it does not have to be repeated for each channel count — the capacity does not interact with the layout, so one sample is enough.
 
 The general rule: **cross-product the knobs that change meaning, sample the knobs that change size.** With one such knob the product is just its two settings; a second would make it four builds and a third eight, and you cannot skip any of them. The knobs that change size grow linearly, and one awkward value buys most of the coverage.
 
@@ -176,7 +176,7 @@ cmake --build build -- -k 0 2>&1 | grep -E 'FAILED|error:'
 
 ```
 FAILED: … CMakeFiles/tests_default.dir/tests/layout.cpp.o
-tests/layout.cpp:48:15: error: static assertion failed due to requirement '1 == 0': config.h's default changed. If that is intended, change it here too.
+tests/layout.cpp:45:15: error: static assertion failed due to requirement '1 == 0': config.h's default changed. If that is intended, change it here too.
 ```
 
 and the same for `tests_tight`, the other variant that leaves the white channel unset. The RGBW variant sets it itself, so the typo does not reach it.
@@ -220,11 +220,11 @@ Two variants pass. `tight:` fails, because a build configured for two segments r
 
 ## 8. The model in one paragraph
 
-Build-time configuration comes in two kinds, and conflating them is what makes builds subtly wrong. A knob that changes a *value* — a capacity, a limit — can be compiled once and sampled, because translation units that disagree about it still agree about what the types and functions mean. A knob that changes a *type or the code itself* cannot be shared at all: the two worlds link cleanly and corrupt each other, so the build must produce one library per combination, with the tests compiled into each because they see the headers too. Given that, the build becomes a small function called once per configuration, cross-producting the knobs that change meaning and sampling the ones that change size, with the *declared defaults* exercised by a call that passes nothing so a mistyped default cannot hide behind an explicit copy of itself. Finally, none of those targets is the product: consumers link a separate, definition-free canonical target, because a variant's configuration would otherwise propagate into their build and pin a choice that is theirs to make.
+Build-time configuration comes in two kinds, and conflating them is what makes builds subtly wrong. A knob that changes a *value* — a capacity, a limit — can be sampled, because the same code runs at every setting and one awkward value finds most of what could go wrong. A knob that changes a *type or the code itself* cannot: a green suite at one setting never compiled the other, so the build must produce one library per combination, with the tests compiled into each because they see the headers too. Given that, the build becomes a small function called once per configuration, cross-producting the knobs that change meaning and sampling the ones that change size, with the *declared defaults* exercised by a call that passes nothing so a mistyped default cannot hide behind an explicit copy of itself. Finally, none of those targets is the product: consumers link a separate, definition-free canonical target, because a variant's configuration would otherwise propagate into their build and pin a choice that is theirs to make.
 
 ## 9. Where to go next
 
-- **[`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6–§7** — the failure mode this whole arrangement is defending against, and why it needs a check whose expectation comes from outside the mechanism.
+- **[`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6–§7** — what happens when the two sides of a link were built with different settings, and why a variant needs a check whose expectation comes from outside the mechanism.
 - **[`testing-guide.md`](testing-guide.md) §5** — the direct cost of §3: the suite compiles once per variant, and what that means for choosing a framework.
 - **`include/stripseq/config.h`** — the reference half of §2: why each of the two knobs is a macro, including the one that had a genuine choice.
 - **The root `CMakeLists.txt` and `zephyr/CMakeLists.txt`** — the three `stripseq_add_variant` calls with the reason there are three, and the Zephyr module that turns `CONFIG_STRIPSEQ_*` into the same `-D` flags.

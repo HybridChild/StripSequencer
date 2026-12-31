@@ -14,7 +14,7 @@
 # Each build links tools/footprint/app.cpp against the library with
 # --gc-sections, then reads the symbol table of the result. Attribution is by
 # symbol rather than by input file, because an inline variable such as
-# stripseq::detail::empty_sequence is emitted into every object that uses it and kept from
+# detail::empty_sequence is emitted into every object that uses it and kept from
 # whichever the linker reads first -- usually the application's.
 #
 #   library     anything in namespace stripseq, code and constants alike

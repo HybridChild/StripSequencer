@@ -110,14 +110,14 @@ Two build-time options, each an `#ifndef`-guarded macro in [`include/stripseq/co
 
 | Macro | Kconfig | Default | Effect |
 | --- | --- | --- | --- |
-| `STRIPSEQ_MAX_SEGMENTS` | `CONFIG_STRIPSEQ_MAX_SEGMENTS` | `4` | Segments a strip can hold. Sets the size of every `Strip`. |
+| `STRIPSEQ_MAX_SEGMENTS` | `CONFIG_STRIPSEQ_MAX_SEGMENTS` | `4` | Segments a strip can hold, 1 to 255, written as a plain number. Sets the size of every `Strip`. |
 | `STRIPSEQ_WHITE_CHANNEL` | `CONFIG_STRIPSEQ_WHITE_CHANNEL` | `0` | `1` adds a fourth, white channel to every color and every pixel, for RGBW parts such as the SK6812. |
 
 ```cmake
 target_compile_definitions(stripseq PUBLIC STRIPSEQ_WHITE_CHANNEL=1)
 ```
 
-`PUBLIC` matters. An application compiled with a different `STRIPSEQ_WHITE_CHANNEL` from the library links cleanly against a `Color` of the wrong size.
+`PUBLIC` matters, because the application has to be compiled with the same settings as the library. If it is not, it does not link: the settings are part of every name in the library, so an undefined `stripseq::rgbw_4_segments::Strip::render` means the application asked for the white channel and four segments, and the library was built for something else.
 
 ## Footprint
 
