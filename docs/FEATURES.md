@@ -212,6 +212,8 @@ A sequencer that is never played turns its playhead into a value the application
 
 Any number of segments may point at one sequencer, across one strip or several, and they then run in lockstep. A sequencer does not know which segments read it.
 
+Pass a sequencer to a function by reference. It cannot be copied, because a segment refers to the original, so playing a copy would change nothing on the strip.
+
 ## The clock
 
 Every call that takes a time takes `int64_t` milliseconds, which does not wrap in any span a device runs for. Under Zephyr that is `k_uptime_get()`. A bare-metal platform with a 32-bit tick extends it once, in application code; the [cookbook](COOKBOOK.md#the-clock) has a ten-line `Clock64`.
@@ -342,7 +344,7 @@ static uint8_t buffer[kPixels * Strip::bytes_per_pixel];
 constinit static Strip strip(buffer);
 ```
 
-`constinit` at file scope means no constructor runs before `main()`. A buffer whose size is not a whole number of pixels, usually an RGB-sized buffer in an RGBW build, does not compile.
+`constinit` at file scope means no constructor runs before `main()`. A buffer whose size is not a whole number of pixels, usually an RGB-sized buffer in an RGBW build, does not compile. Neither does copying a strip, since a segment added to the copy would be missing from the original: pass one by reference.
 
 ### Adding and removing
 

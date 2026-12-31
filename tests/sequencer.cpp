@@ -451,14 +451,12 @@ TEST_CASE("no_sequence unloads: black, held forever, wherever the clock is") {
     seq.load(endless_777);
     seq.play(0);
     seq.load(no_sequence);
-    for (const Sequencer& s : {seq, Sequencer{}}) {
-        CHECK_FALSE(s.playing());
-        for (int64_t now : {int64_t{0}, int64_t{1234}, two_40}) {
-            CAPTURE(now);
-            const Sample sample = s.sequence().at(s.playhead(now));
-            CHECK(sample.color == colors::black);
-            CHECK(sample.hold_ms == hold_forever);
-        }
+    CHECK_FALSE(seq.playing());
+    for (int64_t now : {int64_t{0}, int64_t{1234}, two_40}) {
+        CAPTURE(now);
+        const Sample sample = seq.sequence().at(seq.playhead(now));
+        CHECK(sample.color == colors::black);
+        CHECK(sample.hold_ms == hold_forever);
     }
 }
 
