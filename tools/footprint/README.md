@@ -20,7 +20,7 @@ It needs what [`scripts/cross-check.sh`](../../scripts/cross-check.sh) needs: `a
 
 ## How it is attributed
 
-By symbol, from the linked image's symbol table, rather than by the object file each section came from. An inline variable such as `stripseq::detail::empty_sequence` is emitted into every object that uses it, and the linker keeps whichever copy it reads first, which is usually the application's. Attributed by file it would be charged to the application. By name, it is the library's.
+By symbol, from the linked image's symbol table, rather than by the object file each section came from. An inline variable such as `detail::empty_sequence` is emitted into every object that uses it, and the linker keeps whichever copy it reads first, which is usually the application's. Attributed by file it would be charged to the application. By name, it is the library's.
 
 | Column | What it counts |
 | --- | --- |

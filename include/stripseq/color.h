@@ -23,7 +23,7 @@
 #include "stripseq/arithmetic.h"
 #include "stripseq/config.h"
 
-namespace stripseq {
+namespace stripseq::inline STRIPSEQ_SETTINGS {
 
 /* One channel of Color::lerp, for a ColorFn blending something that is not a
  * color: a level, a heat, a height. t: 0 = a, 65535 = b. Exact at both ends

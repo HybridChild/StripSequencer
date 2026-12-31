@@ -84,7 +84,7 @@ Two consequences follow from *when* it runs. Because listing happens at build ti
 
 ## 5. Why the suite is compiled three times
 
-The tests include the library's headers. The headers are what `STRIPSEQ_WHITE_CHANNEL` changes. Therefore there is no such thing as a configuration-neutral test binary: a test compiled against a six-byte `Color` cannot meaningfully exercise a library built with an eight-byte one — and, as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §6 shows, it will link cleanly anyway and lie to you.
+The tests include the library's headers. The headers are what `STRIPSEQ_WHITE_CHANNEL` changes. Therefore there is no such thing as a configuration-neutral test binary: a test compiled against a six-byte `Color` cannot meaningfully exercise a library built with an eight-byte one — and, as [`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §7 shows, it does not even link.
 
 So the cost is inherent: three configurations means three compiles of every test file. It cannot be shared, only made cheap — and that is what drives the framework choice. A header-only framework with no separate build and a fast-compiling header is worth more here than a feature-rich one, because its compile time is multiplied by the number of variants and paid on every incremental build. This is a specific instance of a general point: **the right tool depends on the shape of the build, not only on the tool's features.**
 
@@ -108,6 +108,8 @@ So the test has to be a whole compiler run, observed from outside — and the th
 
 Two more probes use the same function. `config_range.cpp` only includes `config.h`, and each case defines the segment capacity on the command line: the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build. `misuse.cpp` holds mistakes that would compile and quietly do something else if the types did not refuse them, such as passing a sequencer by value and playing the copy. Those are ill-formed rather than unevaluable, so a `requires`-expression could ask about them too. What it could not do is read the message, which is the part a user sees.
 
+The last probe, `settings.cpp`, has to fail one step later. It is an application that replaces one of the library's settings before it includes the headers, and the claim is that it does not *link* ([`cmake-usage-requirements-guide.md`](cmake-usage-requirements-guide.md) §7). `try_compile` normally stops at a static library here, so for this one it is given the library's sources as well and asked for an executable, and the text it looks for in the linker's output is the namespace named after the application's settings.
+
 Four decisions in that file are the general lessons.
 
 **Failing is not enough; name the failure.** A probe that fails to compile proves nothing on its own, because it might have failed for an unrelated reason — a typo, a missing include, a header that moved, or a *different* rule firing first. So each case carries the name of the failure function its sequence should reach, or for the types' own refusals a word every compiler uses for it, and the compiler's output must contain it. Because `build_const()` names each error after itself, this checks *which* error, not merely *an* error. §10 Exercise 5 shows the difference: with one rule removed, the probe for it still fails to compile — because another rule caught the same sequence — and only the name check notices.
@@ -116,7 +118,7 @@ Four decisions in that file are the general lessons.
 
 **`try_compile`, never `check_cxx_source_compiles`.** CMake's `check_*()` modules look like the obvious tool, and they are built for feature detection: whether the compiler supports a flag does not change between configures, so once a result is in the cache they skip the check and report the cached answer. For a test that is fatal — it would pass once per build tree and report that first answer forever, whatever the headers became (§10 Exercise 7). `try_compile` itself always compiles. It does store its result as a cache entry — CMake 3.25 added `NO_CACHE` to stop that, and this project's minimum is 3.21 — but it never reads one back.
 
-**Make the build reconfigure when the probe's inputs change.** A configure-time check runs when CMake configures, and editing a header is not something CMake configures for: it tracks the headers each object file includes, so `cmake --build` after an edit to `sequence.h` recompiles every test, and runs no probe. A mistake that only the probes can see — a failure branch that no longer calls its function — would survive an edit, a build and a full `ctest` run. The fix is the directory property `CMAKE_CONFIGURE_DEPENDS`: every file listed there is a dependency of the build system itself, so a change to one makes the next build start with *Re-running CMake*. Each check lists its probe and every header that reaches, which costs about twenty small compiles, a few seconds, on any build after one of them changes. The list is maintained by hand, so a new `#include` in `sequence.h` has to be added to it (§10 Exercise 6).
+**Make the build reconfigure when the probe's inputs change.** A configure-time check runs when CMake configures, and editing a header is not something CMake configures for: it tracks the headers each object file includes, so `cmake --build` after an edit to `sequence.h` recompiles every test, and runs no probe. A mistake that only the probes can see — a failure branch that no longer calls its function — would survive an edit, a build and a full `ctest` run. The fix is the directory property `CMAKE_CONFIGURE_DEPENDS`: every file listed there is a dependency of the build system itself, so a change to one makes the next build start with *Re-running CMake*. Each check lists its probe and every header that reaches, which costs about twenty small compiles and three links, a few seconds, on any build after one of them changes. The list is maintained by hand, so a new `#include` in `sequence.h` has to be added to it (§10 Exercise 6).
 
 ## 8. Tests that pass for the wrong reason
 
@@ -280,7 +282,7 @@ cmake -S . -B build
 ```
 
 ```
-CMake Error at cmake/stripseq_compile_fail.cmake:59 (message):
+CMake Error at cmake/stripseq_compile_fail.cmake:75 (message):
   build_const.cpp failed to compile with STRIPSEQ_PROBE=3, but not over
   "sequence_has_a_zero_duration_fade":
   ...
@@ -312,7 +314,7 @@ cmake --build build
 
 ```
 [0/1] Re-running CMake...
-CMake Error at cmake/stripseq_compile_fail.cmake:56 (message):
+CMake Error at cmake/stripseq_compile_fail.cmake:72 (message):
   build_const.cpp compiled with STRIPSEQ_PROBE=3; expected an error over
   "sequence_has_a_zero_duration_fade".
 ```

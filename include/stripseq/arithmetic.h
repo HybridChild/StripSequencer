@@ -17,7 +17,9 @@
 
 #include <cstdint>
 
-namespace stripseq {
+#include "stripseq/config.h"
+
+namespace stripseq::inline STRIPSEQ_SETTINGS {
 namespace detail {
 
 /* x / 65535, floored, without a division: on a Cortex-M0 every `/` is a

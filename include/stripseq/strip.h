@@ -24,7 +24,7 @@
 #include "stripseq/config.h"
 #include "stripseq/segment.h"
 
-namespace stripseq {
+namespace stripseq::inline STRIPSEQ_SETTINGS {
 
 class Strip {
 public:

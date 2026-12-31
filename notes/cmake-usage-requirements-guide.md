@@ -2,13 +2,13 @@
 
 *A from-first-principles guide to the CMake keyword that decides what your build tells the builds that depend on it.*
 
-This is a teaching document, not project documentation. It explains what a CMake target really is, what the three keywords `PRIVATE`, `PUBLIC` and `INTERFACE` control, and why one of them causes a bug that neither the compiler nor the linker can see. It uses this repository — a small C++ library built three times over — as its running example, but nothing here is specific to it: the same rules govern every CMake project.
+This is a teaching document, not project documentation. It explains what a CMake target really is, what the three keywords `PRIVATE`, `PUBLIC` and `INTERFACE` control, and why choosing the wrong one can cause a bug that neither the compiler nor the linker sees. It uses this repository — a small C++ library built three times over — as its running example, but nothing here is specific to it: the same rules govern every CMake project.
 
 **The shape of this document:**
 
 - **§1–§2** — the two ideas everything follows from: a build is a graph, and the keywords are edges on it rather than access control.
 - **§3–§5** — what actually propagates, why the C++ standard travels as a *requirement* rather than a flag, and why warnings must not travel at all.
-- **§6–§7** — the failure with no diagnostic: a definition that changes a type's layout, and the second path this repo uses to catch it.
+- **§6–§7** — the failure with no diagnostic: a definition that changes a type's layout, and the two checks this repo uses to give it one.
 - **§8** — four exercises, two of which break the build on purpose.
 - **§9–§10** — the model in a paragraph, and where to go next.
 
@@ -104,21 +104,29 @@ struct Color {
 
 `sizeof(Color)` is 6 or 8 depending on a `-D` on the command line. Suppose the definition is passed `PRIVATE` to the library and the tests are compiled without it. Then the library was built believing `Color` is eight bytes and the tests believe it is six. Ask yourself which tool notices.
 
-The compiler cannot: it sees one consistent world per translation unit, and each of them *is* internally consistent. The linker cannot either, and the reason is specific. C++ name mangling encodes a function's *signature* — its name, its parameter types, its class — but nothing about the layout of those types. `Color::rgb(uint16_t, uint16_t, uint16_t)` mangles to the same string whether or not the class carries a fourth member, so the reference and the definition match and the link succeeds.
+The compiler cannot: it sees one consistent world per translation unit, and each of them *is* internally consistent. The linker cannot either, and the reason is specific. C++ name mangling encodes a function's *signature* — its name, its parameter types, its class — but nothing about the layout of those types. A function that takes a `Color` mangles to the same string whether or not the class carries a fourth member, so the reference and the definition match and the link succeeds.
 
-You can watch this directly. The `default` and `rgbw` builds of this library disagree about the size of nearly every type in it, and export **identical** symbol lists — 36 names, byte-for-byte the same (§8, Exercise 2).
-
-What you get is a program in which one half writes eight-byte colors into an array the other half indexes by six, and the symptom is corruption somewhere unrelated to the mistake. That is why the one-word fix — `PUBLIC` rather than `PRIVATE` — is worth an entire guide:
+What you get is a program in which one half writes eight-byte colors into an array the other half indexes by six, and the symptom is corruption somewhere unrelated to the mistake. §8's Exercise 2 builds one in two short files: it compiles without a warning, links, and reads the wrong color. That is why the one-word fix — `PUBLIC` rather than `PRIVATE` — is worth an entire guide:
 
 ```cmake
 target_compile_definitions(${lib} PUBLIC ${ARGN})
 ```
 
-## 7. Catching it anyway: a second, independent path
+## 7. Catching it anyway
 
-`PUBLIC` is correct, but "correct and unchecked" is a poor place to leave something with no diagnostic. The obvious test does not work: if the tests assert `sizeof(Color) == 6` in a build where the macro never reached them, they are *self-consistently wrong* and pass.
+`PUBLIC` is correct, but "correct and unchecked" is a poor place to leave something with no diagnostic. There are two ways for a definition to go astray, and each needs its own check.
 
-Catching it needs a second source of truth that does not travel the same edge. This repo's variant helper hands the test target the same definitions again, renamed, straight onto the executable:
+**It reached one side and not the other: put it in the names.** This is §6's failure, and the consumer's build is where it happens, out of reach of any test here. The linker missed it because the names were the same, so the fix is to make them differ. `include/stripseq/config.h` builds a namespace name out of the settings, and every public header opens it:
+
+```cpp
+namespace stripseq::inline STRIPSEQ_SETTINGS {      // rgb_4_segments, or rgbw_4_segments, …
+```
+
+`inline` means the members can be used as if they were declared in the namespace around it, so everyone goes on writing `stripseq::Strip`. The mangled name has the full path in it, though. An application compiled for RGBW asks the linker for `stripseq::rgbw_4_segments::Strip::render`, a library compiled for RGB defines `stripseq::rgb_4_segments::Strip::render`, and the link stops with a message that names the settings. The C++ standard library does the same: `std::__1` in libc++ is an inline namespace carrying the version of its layouts. A check that the link really fails runs whenever this project is configured, in `stripseq_check_settings()` ([`testing-guide.md`](testing-guide.md) §7 explains how a build can test for a failure).
+
+**It reached neither side: get the expectation from somewhere else.** Lose the line `target_compile_definitions(${lib} PUBLIC ${ARGN})` from the variant helper, and both halves are built at the defaults. They agree, so they link. The obvious test does not notice either: a suite that asks whether `sizeof(Color)` fits `STRIPSEQ_WHITE_CHANNEL` is *self-consistently wrong*, and passes.
+
+Catching that needs a second source of truth that does not travel the same edge. This repo's variant helper hands the test target the same definitions again, renamed, straight onto the executable:
 
 ```cmake
 set(expect "")
@@ -137,7 +145,7 @@ static_assert(STRIPSEQ_WHITE_CHANNEL == STRIPSEQ_EXPECT_WHITE_CHANNEL, STRIPSEQ_
 #endif
 ```
 
-The library gets its copy through the propagation being tested; the tests get theirs through a path that bypasses it. If propagation breaks, the two disagree and the build stops with a message naming the file and the fix. The `#ifdef` guard is what lets the `default` variant — which passes no definitions at all — skip the check honestly rather than assert against a value nobody supplied.
+The macro arrives through the mechanism being tested, and the expectation through a path that bypasses it. If the mechanism breaks, the two disagree and the build stops with a message naming the file and the fix. That includes §6's failure, which this check reports before the linker gets a say. The `#ifdef` guard is what lets the `default` variant — which passes no definitions at all — skip the check honestly rather than assert against a value nobody supplied.
 
 The general shape is worth keeping: **to test a mechanism, get your expectation from somewhere the mechanism cannot reach.**
 
@@ -179,70 +187,132 @@ ninja -C build -t commands stripseq_default | grep -c 'DSTRIPSEQ_'
 
 **Proves:** the `default` variant compiles with no definitions at all, so `config.h`'s `#ifndef` values are exercised *as* defaults rather than being shadowed by an explicit copy of themselves.
 
-### Exercise 2 — Prove the linker cannot see the difference
+### Exercise 2 — Two sizes, one name
 
-*Demonstrates §6: mangling encodes signatures, not layouts.*
+*Demonstrates §6 and §7: mangling encodes names, not layouts, so put the setting in the name.*
+
+Outside the repository, three files: a type with an optional member, a library that reads it, and an application that calls the library.
 
 ```sh
-for v in default rgbw; do
-  nm -C build/libstripseq_$v.a | grep ' T ' | sed 's/^[0-9a-f]* //' | sort -u > /tmp/sym_$v.txt
-done
-diff /tmp/sym_default.txt /tmp/sym_rgbw.txt && echo "identical: $(wc -l < /tmp/sym_rgbw.txt) symbols"
+mkdir -p /tmp/stripseq-lab && cd /tmp/stripseq-lab
+```
+
+```cpp
+// color.h
+#include <cstdint>
+
+struct Color {
+    uint16_t r, g, b;
+#if WHITE
+    uint16_t w;
+#endif
+    static unsigned second_red(const Color* colors);
+};
+```
+
+```cpp
+// lib.cpp
+#include "color.h"
+
+unsigned Color::second_red(const Color* colors) { return colors[1].r; }
+```
+
+```cpp
+// app.cpp
+#include <cstdio>
+#include "color.h"
+
+int main() {
+    const Color colors[2] = {{10, 20, 30}, {40, 50, 60}};
+    std::printf("red of the second color: %u\n", Color::second_red(colors));
+}
+```
+
+Compile the library with the white channel and the application without:
+
+```sh
+c++ -std=c++20 -Wall -Wextra -DWHITE=1 -c lib.cpp
+c++ -std=c++20 -Wall -Wextra -DWHITE=0 -c app.cpp
+nm lib.o app.o | grep second_red
+c++ app.o lib.o -o app && ./app
 ```
 
 ```
-identical:       32 symbols
+0000000000000000 T __ZN5Color10second_redEPKS_
+                 U __ZN5Color10second_redEPKS_
+red of the second color: 50
 ```
 
-Two libraries that disagree about the size of `Color`, `Step`, `Sample`, `Sequence` and `Segment` export exactly the same 32 names. The `-u` folds the names that appear more than once: a constructor is emitted twice under one demangled name, and an inline function used by several objects is defined in each of them.
+The second color's red is 40. The library stepped over eight bytes to reach it, the application had laid the colors out six bytes apart, and what it found there was green. No tool said a word: the name defined (`T`) and the name wanted (`U`) are the same.
 
-**Proves:** there is no link-time check to fall back on. If the definitions do not reach both sides, nothing downstream will tell you — which is the entire justification for §7.
+Now put the setting in the name. In `color.h`, add above `struct Color`:
+
+```cpp
+#if WHITE
+#define SETTINGS rgbw
+#else
+#define SETTINGS rgb
+#endif
+
+inline namespace SETTINGS {
+```
+
+and close it with a `}` after the struct. Neither `.cpp` file changes. Run the same commands:
+
+```
+Undefined symbols for architecture arm64:
+  "rgb::Color::second_red(rgb::Color const*)", referenced from:
+      _main in app.o
+ld: symbol(s) not found for architecture arm64
+```
+
+Compile `app.cpp` with `-DWHITE=1` as well, and it links and prints 40.
+
+**Proves:** the linker compares names and nothing else. Two halves that disagree about a layout link unless the disagreement is in the name, and an inline namespace puts it there without changing a line of the code that uses it.
 
 ### Exercise 3 — Break `PUBLIC` and read the error
 
-*Demonstrates §7: the second path catches what §6 says nothing else can.*
+*Demonstrates §7: the second path puts the mistake in words.*
 
-In `cmake/stripseq_variant.cmake`, change `target_compile_definitions(${lib} PUBLIC ${ARGN})` to `PRIVATE`:
+Back in the repository: in `cmake/stripseq_variant.cmake`, change `target_compile_definitions(${lib} PUBLIC ${ARGN})` to `PRIVATE`:
 
 ```sh
 cmake --build build --target tests_rgbw
 ```
 
 ```
-tests/layout.cpp:32:15: error: static assertion failed due to requirement '0 == 1':
+tests/layout.cpp:29:15: error: static assertion failed due to requirement '0 == 1':
 The variant's definitions did not reach the tests. Check that
 target_compile_definitions in cmake/stripseq_variant.cmake is PUBLIC.
 ```
 
-**Revert it.** Note what the diagnostic is: not a link error, not a crash, but a `static_assert` this repo wrote on purpose. Nothing in the toolchain produced it.
+Note what the diagnostic is: a `static_assert` this repo wrote on purpose. Now comment out `target_compile_definitions(${exe} PRIVATE ${expect})` in the same file, which is what supplies the 1 in that message, and build again:
 
-**Proves:** the mistake is one word, it is silent by default, and a deliberate check turns it into a compile error that names its own fix.
+```
+Undefined symbols for architecture arm64:
+  "stripseq::rgb_4_segments::Strip::remove_all()", referenced from:
+      …
+```
 
-### Exercise 4 — Delete the witness and watch the bug go quiet
+The tests compile now, and the linker stops them. **Revert both changes.**
+
+**Proves:** the mistake is one word, and there are two checks behind it. The names stop it for every consumer, in the linker's terms; the second path stops it here, one step earlier, and says which line to fix.
+
+### Exercise 4 — A setting that reached nobody
 
 *Demonstrates §7: why the expectation has to come from outside the mechanism.*
 
-Leave `PRIVATE` in place from Exercise 3, and also comment out `target_compile_definitions(${exe} PRIVATE ${expect})` in the same file.
+Comment out both calls in the same file: `target_compile_definitions(${lib} PUBLIC ${ARGN})`, so the variant's definition goes nowhere, and `target_compile_definitions(${exe} PRIVATE ${expect})`, so nothing remembers that it should have.
 
 ```sh
-cmake --build build --target tests_rgbw && ./build/tests_rgbw -tc='a pixel takes*'
+cmake --build build --target tests_rgbw && ./build/tests_rgbw | tail -1
 ```
 
 ```
 [doctest] Status: SUCCESS!
 ```
 
-`a pixel takes four bytes with the white channel and three without` passes — in a binary whose library thinks `Color` is eight bytes and whose tests think it is six. Now run a case that passes a `Sequence` across the boundary:
-
-```sh
-./build/tests_rgbw -tc='endless steps*'
-```
-
-```
-values: CHECK( rgb(30, 0, 0) == rgb(65535, 0, 0) )
-```
-
-A sequence the test built as red comes back as a color nobody wrote: `Sequence::at()` was compiled reading one layout and the test wrote another. That is the bug from §6, showing up far from its cause and looking like an arithmetic error in the sequence code. Nothing in the failure points at the build system. Do not run the whole binary: some cases never finish, which is the same bug looking like a hang. **Revert both changes** and rebuild.
+Every case passes, in a binary called `tests_rgbw` that has no white channel anywhere in it. The library and the tests agree with each other, so there is nothing for the linker to object to, and `a pixel takes four bytes with the white channel and three without` checks three bytes and is satisfied. Restore the second call alone and build again: the message from Exercise 3 is back. **Revert both changes** and rebuild.
 
 **Proves:** a test that derives its expectation from the same macros it is checking cannot fail. Self-consistency is not verification.
 
@@ -250,7 +320,7 @@ A sequence the test built as red comes back as a color nobody wrote: `Sequence::
 
 ## 9. The model in one paragraph
 
-A CMake build is a graph of targets, and most of what a target carries is aimed at whoever links it: include directories, compile definitions, language requirements, and its own dependencies. `PRIVATE`, `PUBLIC` and `INTERFACE` are not access control but reach — build-me, build-me-and-my-consumers, consumers-only — and choosing correctly is mostly a question of whether the property is visible in the headers. Include directories and anything that changes what a header *means* are `PUBLIC`; the C++ standard travels as a *feature* rather than a flag so consumers can reconcile it upward; warnings and optimisation are `PRIVATE` and ideally guarded by `PROJECT_IS_TOP_LEVEL`, because they are opinions about your own code. The keyword matters most where getting it wrong is silent: a definition that changes a type's layout produces two internally consistent halves whose symbols mangle identically, so neither the compiler nor the linker can object, and the only defence is a check whose expectation reaches it by a path the broken mechanism does not control.
+A CMake build is a graph of targets, and most of what a target carries is aimed at whoever links it: include directories, compile definitions, language requirements, and its own dependencies. `PRIVATE`, `PUBLIC` and `INTERFACE` are not access control but reach — build-me, build-me-and-my-consumers, consumers-only — and choosing correctly is mostly a question of whether the property is visible in the headers. Include directories and anything that changes what a header *means* are `PUBLIC`; the C++ standard travels as a *feature* rather than a flag so consumers can reconcile it upward; warnings and optimisation are `PRIVATE` and ideally guarded by `PROJECT_IS_TOP_LEVEL`, because they are opinions about your own code. The keyword matters most where getting it wrong is silent: a definition that changes a type's layout produces two internally consistent halves whose symbols mangle identically, so neither the compiler nor the linker can object. Building the setting into the names, through an inline namespace, makes the linker object when the two halves differ. When a setting reached neither half there is no difference to see, and the only defence is a check whose expectation reaches it by a path the broken mechanism does not control.
 
 ## 10. Where to go next
 

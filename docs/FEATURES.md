@@ -109,7 +109,7 @@ An endless sequence has neither color, and the builder rejects both: it never la
 `build_const()` checks the sequence while compiling. It is `consteval`, so a sequence that breaks a rule does not compile, and the error names the rule. From gcc:
 
 ```text
-error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
+error: call to non-'constexpr' function 'void stripseq::rgb_4_segments::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 `build(out)` checks the same rules at run time and returns an `Error`, for sequences assembled from user input. It writes `out` only on success, so a rejected rebuild leaves the previous sequence intact.

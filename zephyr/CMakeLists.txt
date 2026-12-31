@@ -15,9 +15,9 @@ if(CONFIG_STRIPSEQ)
   zephyr_include_directories(${STRIPSEQ_INCLUDE_DIR} ${CMAKE_CURRENT_LIST_DIR}/include)
 
   # zephyr_compile_definitions, not zephyr_library_compile_definitions: the
-  # application includes the same headers, and an application that disagreed
-  # with the library about STRIPSEQ_WHITE_CHANNEL would link cleanly against a
-  # Color of the wrong size -- see cmake/stripseq_variant.cmake.
+  # application includes the same headers, and has to compile them with the
+  # library's settings or it does not link -- see STRIPSEQ_SETTINGS in
+  # config.h.
   zephyr_compile_definitions(
     STRIPSEQ_MAX_SEGMENTS=${CONFIG_STRIPSEQ_MAX_SEGMENTS}
     STRIPSEQ_WHITE_CHANNEL=$<BOOL:${CONFIG_STRIPSEQ_WHITE_CHANNEL}>)

@@ -6,7 +6,7 @@
 
 /* Build-time configuration: two knobs, both overridable from the build system.
  *
- * Every macro is #ifndef-guarded, which is what lets the Zephyr module in
+ * Both are #ifndef-guarded, which is what lets the Zephyr module in
  * zephyr/CMakeLists.txt translate Kconfig into -D definitions without a single
  * Zephyr-aware line anywhere in include/ or src/.
  *
@@ -46,6 +46,28 @@
 
 #ifndef STRIPSEQ_WHITE_CHANNEL
 #define STRIPSEQ_WHITE_CHANNEL 0    /* 1 adds the fourth channel everywhere */
+#endif
+
+/* The namespace everything in the library is declared in, named after the
+ * settings: rgb_4_segments, or rgbw_4_segments with the white channel. Every
+ * public header opens `namespace stripseq::inline STRIPSEQ_SETTINGS`. Inline,
+ * so nobody writes it -- stripseq::Strip is stripseq::rgb_4_segments::Strip.
+ *
+ * It is there for the linker. An application and a library built with different
+ * settings disagree about the size of a Color or a Strip, and the linker
+ * matches functions by name, which says nothing about sizes. With the settings
+ * in every name the two do not match, and the link stops at an undefined
+ * stripseq::rgbw_4_segments::Strip instead of producing a program that writes
+ * past its pixels.
+ *
+ * STRIPSEQ_MAX_SEGMENTS is pasted in as it is written, so it has to be a plain
+ * number: neither (4) nor another constant's name makes a namespace. */
+#define STRIPSEQ_SETTINGS_PASTE(channels, segments) channels##_##segments##_segments
+#define STRIPSEQ_SETTINGS_NAME(channels, segments) STRIPSEQ_SETTINGS_PASTE(channels, segments)
+#if STRIPSEQ_WHITE_CHANNEL
+#define STRIPSEQ_SETTINGS STRIPSEQ_SETTINGS_NAME(rgbw, STRIPSEQ_MAX_SEGMENTS)
+#else
+#define STRIPSEQ_SETTINGS STRIPSEQ_SETTINGS_NAME(rgb, STRIPSEQ_MAX_SEGMENTS)
 #endif
 
 #endif  /* STRIPSEQ_CONFIG_H_ */

@@ -246,7 +246,7 @@ arm-none-eabi-nm -C -S --size-sort build-cross/CMakeFiles/stripseq.dir/src/color
 ```
 
 ```
-00000000 0000003c T stripseq::to_bytes(stripseq::Color, unsigned char, unsigned char*)
+00000000 0000003c T stripseq::to_bytes(stripseq::rgb_4_segments::Color, unsigned char, unsigned char*)
 00000000 00000100 r stripseq::(anonymous namespace)::gamma
 ```
 

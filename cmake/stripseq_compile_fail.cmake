@@ -1,35 +1,51 @@
-# What must not compile: an invalid sequence given to build_const(), a capacity
-# out of range, and mistakes the types refuse, such as copying a strip. A test
-# case cannot reach any of them, because a file that fails to compile cannot
-# also be the file that runs the check.
+# What must not build: an invalid sequence given to build_const(), a capacity
+# out of range, mistakes the types refuse, such as copying a strip, and an
+# application whose settings are not the library's. A test case cannot reach any
+# of them, because a file that fails to build cannot also be the file that runs
+# the check.
 #
 # So the checks run at configure time instead. try_compile builds a probe from
-# tests/compile_fail/ once per mistake and reports whether it compiled; one that
-# compiles when it should not stops the configure.
+# tests/compile_fail/ once per mistake and reports whether it built; one that
+# builds when it should not stops the configure.
 #
 #   stripseq_check_build_const()      # once each, from the tests block
 #   stripseq_check_config_range()
 #   stripseq_check_misuse()
+#   stripseq_check_settings()
 
 # Captured here: inside a function, CMAKE_CURRENT_LIST_DIR is the caller's.
 set(_stripseq_compile_fail_dir ${CMAKE_CURRENT_LIST_DIR}/../tests/compile_fail)
 
-# stripseq_probe(<probe> <expect> <definition>...)
+# stripseq_probe(<probe> <expect> [LINK] <definition>...)
 #
-# Compiles tests/compile_fail/<probe> with the definitions. Given an empty
-# <expect> it must compile. Otherwise it must fail, and the compiler's output
+# Compiles tests/compile_fail/<probe> with the definitions, and with LINK links
+# it into a program with the library's sources. Given an empty <expect> it must
+# build. Otherwise it must fail, and the compiler's output
 # must match <expect>, because failing is not enough on its own: a probe broken
 # for some unrelated reason -- a missing include, a typo -- fails too, and would
-# pass silently. For the same reason every probe has a case that must compile,
-# which catches one that cannot compile at all.
+# pass silently. For the same reason every probe has a case that must build,
+# which catches one that cannot build at all.
 function(stripseq_probe probe expect)
-    # Compile only: a probe has no main(), and a link would add nothing. Local
-    # to this function, so it reaches no other try_compile in the build.
-    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    cmake_parse_arguments(PARSE_ARGV 2 _probe "LINK" "" "")
 
-    set(_definitions ${ARGN})
+    # Without LINK a probe has no main(), and stops at the compiler. The target
+    # type is local to this function, so it reaches no other try_compile in the
+    # build.
+    set(_sources ${_stripseq_compile_fail_dir}/${probe})
+    if(_probe_LINK)
+        set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
+        list(APPEND _sources ${STRIPSEQ_SOURCES})
+        set(_build link)
+        set(_built linked)
+    else()
+        set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+        set(_build compile)
+        set(_built compiled)
+    endif()
+
+    set(_definitions ${_probe_UNPARSED_ARGUMENTS})
+    list(JOIN _definitions " " _case)
     list(TRANSFORM _definitions PREPEND -D)
-    list(JOIN ARGN " " _case)
     string(MAKE_C_IDENTIFIER "${probe}_${_case}" _dir)
 
     # A bare try_compile, never check_cxx_source_compiles: the check_*()
@@ -39,7 +55,7 @@ function(stripseq_probe probe expect)
     # records the result, as an INTERNAL cache entry that each case overwrites.
     try_compile(_ok
         ${CMAKE_CURRENT_BINARY_DIR}/compile_fail/${_dir}
-        ${_stripseq_compile_fail_dir}/${probe}
+        SOURCES ${_sources}
         CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${STRIPSEQ_INCLUDE_DIR}"
         COMPILE_DEFINITIONS ${_definitions}
         CXX_STANDARD 20
@@ -50,14 +66,14 @@ function(stripseq_probe probe expect)
     if(expect STREQUAL "")
         if(NOT _ok)
             message(FATAL_ERROR
-                "${probe} must compile with ${_case}, and does not:\n${_output}")
+                "${probe} must ${_build} with ${_case}, and does not:\n${_output}")
         endif()
     elseif(_ok)
         message(FATAL_ERROR
-            "${probe} compiled with ${_case}; expected an error over \"${expect}\".")
+            "${probe} ${_built} with ${_case}; expected an error over \"${expect}\".")
     elseif(NOT _output MATCHES "${expect}")
         message(FATAL_ERROR
-            "${probe} failed to compile with ${_case}, but not over "
+            "${probe} failed to ${_build} with ${_case}, but not over "
             "\"${expect}\":\n${_output}")
     endif()
 endfunction()
@@ -130,4 +146,21 @@ function(stripseq_check_misuse)
     endforeach()
 
     message(STATUS "the types refuse every misuse they were shown")
+endfunction()
+
+# An application built with other settings than the library must not link. What
+# the linker has to name is the namespace config.h makes of the application's
+# settings, which is how the user finds out which of the two is set wrong.
+function(stripseq_check_settings)
+    _stripseq_probe_depends(settings.cpp stripseq.h
+        strip.h segment.h sequencer.h sequence.h color.h arithmetic.h config.h)
+
+    # The library's settings, given rather than left to config.h, so that a new
+    # default there changes nothing here. The probe replaces one of them.
+    set(_library STRIPSEQ_WHITE_CHANNEL=0 STRIPSEQ_MAX_SEGMENTS=4)
+    stripseq_probe(settings.cpp "" LINK STRIPSEQ_PROBE=0 ${_library})
+    stripseq_probe(settings.cpp "rgbw_4_segments" LINK STRIPSEQ_PROBE=1 ${_library})
+    stripseq_probe(settings.cpp "rgb_2_segments" LINK STRIPSEQ_PROBE=2 ${_library})
+
+    message(STATUS "an application with other settings than the library does not link")
 endfunction()

@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`Transition::Step` is gone**, so a transition is always a curve. Write `hold(c, ms)` for `fade_to(c, ms, Transition::Step)`.
 - `Strip` and `Sequencer` cannot be copied. A function that took one by value compiled, and what it did to the copy was lost: take a reference.
 - `Color{255, 0, 0}` does not compile. It read as full red and showed black, since a channel has sixteen bits: write `Color::rgb8(255, 0, 0)`. `Color{}` is still black.
+- **An application built with other settings than the library no longer links.** It used to link and write past the pixel buffer, or show black. The settings are now an inline namespace, so `stripseq::Strip` is also `stripseq::rgb_4_segments::Strip`, and the linker names the ones the application was built with. Include a header rather than declaring `namespace stripseq { class Strip; }` yourself, and define `STRIPSEQ_MAX_SEGMENTS` as a plain number.
 
 ### Added
 

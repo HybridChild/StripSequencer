@@ -109,11 +109,12 @@ if(STRIPSEQ_BUILD_TESTS)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_cookbook_check.cmake)
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/stripseq_spdx_check.cmake)
 
-    # The tests that must fail to compile, run here at configure time; see the
+    # The tests that must fail to build, run here at configure time; see the
     # file for why they cannot be test cases.
     stripseq_check_build_const()
     stripseq_check_config_range()
     stripseq_check_misuse()
+    stripseq_check_settings()
 
     # That the cookbook in docs/COOKBOOK.md and the one the tests compile are
     # the same text; see the file for how it compares them.

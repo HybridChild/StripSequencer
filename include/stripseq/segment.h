@@ -20,7 +20,7 @@
 #include "stripseq/sequence.h"
 #include "stripseq/sequencer.h"
 
-namespace stripseq {
+namespace stripseq::inline STRIPSEQ_SETTINGS {
 
 /* The color of one pixel at one moment, in place of the segment's sequence: the
  * library's one plug-in point.
