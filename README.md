@@ -33,7 +33,7 @@ FetchContent_MakeAvailable(StripSequencer)
 target_link_libraries(app PRIVATE StripSequencer::stripseq)
 ```
 
-`add_subdirectory()` on a checkout works too. The library asks for C++20 and sets no compiler flags.
+`add_subdirectory()` on a checkout works too. The library asks for C++20 and CMake 3.21 or later, and sets no compiler flags.
 
 ### In a Zephyr application
 
@@ -150,9 +150,12 @@ scripts/build.sh && scripts/test.sh            # the tests, in three configurati
 scripts/build.sh gcc && scripts/test.sh gcc    # the same with GCC
 scripts/cross-check.sh                         # builds for a bare-metal Cortex-M0 and M4
 scripts/twister.sh                             # builds the samples in a Zephyr workspace
+scripts/ci-local                               # everything CI runs, or only the steps you name
 ```
 
-CI runs all of it, the tests with both GCC and Clang, and once more with each under the address and undefined-behavior sanitizers. The scripts run on Linux and macOS, and on Windows under WSL. On macOS `g++` is Apple's Clang, so set `STRIPSEQ_GCC_SUFFIX` to name a real GCC, such as `-16` for Homebrew's `g++-16`.
+CI runs all of it on Ubuntu 26.04. The tests run with GCC 15 and Clang 21, with each again under the address and undefined-behavior sanitizers, and once with CMake 3.21. The bare-metal check uses Arm GCC 14.
+
+The scripts run on Linux and macOS, and on Windows under WSL. On macOS `g++` is Apple's Clang, so set `STRIPSEQ_GCC_SUFFIX` to name a real GCC, such as `-16` for Homebrew's `g++-16`.
 
 For VS Code, `scripts/ide-setup.sh` writes the settings that depend on your machine, and `scripts/ide-index.sh` indexes the code after the first builds.
 
