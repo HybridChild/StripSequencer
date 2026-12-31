@@ -767,4 +767,4 @@ An interrupt only calls `k_work_submit(&next_work)`.
 
 In Zephyr v4.5.0 the `ws2812-i2s` driver implements `led_strip_update_channels()` and `ws2812-spi` does not: the strip stays dark, and `update()` returns `-ENOSYS`. Zephyr's `main` has it in both.
 
-[`samples/strip_demo`](../samples/strip_demo/README.md) is a complete application, with the devicetree for four boards.
+[`samples/blink`](../samples/blink/README.md) is a complete application in one file, to start your own from. [`samples/strip_demo`](../samples/strip_demo/README.md) has the devicetree for four boards.

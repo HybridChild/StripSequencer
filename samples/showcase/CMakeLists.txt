@@ -11,4 +11,6 @@ target_sources(app PRIVATE
     src/main.cpp
     src/animations.cpp
     src/twinkle.cpp
+    ../common/bench.cpp
 )
+target_include_directories(app PRIVATE ../common)
