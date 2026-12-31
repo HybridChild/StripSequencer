@@ -19,7 +19,7 @@ It is a standalone CMake library with no knowledge of any operating system, and 
 
 - **One mechanism, not a catalogue of effects.** A sequence is a stateless lookup table indexed by a playhead, and every pixel of a segment reads it a fixed `pixel_delay` behind its neighbour. Blink, breathe, comet, rainbow, static gradient, wipe and progress bar all come out of that one expression with different numbers.
 - **No per-pixel state, ever.** Nothing in the library scales with strip length except the pixel buffer you were allocating anyway.
-- **Drift-free.** Colors are looked up at the real current time, so a late frame is a slightly late frame, never a slowly desynchronising animation, and animations started together stay together.
+- **Drift-free.** Colors are looked up at the real current time, so a late frame shows where the animation is now rather than where it was meant to be: delays never accumulate, and animations started together stay together.
 - **Exact sleep hints.** `render()` returns how long until any pixel changes: come back at frame rate, after exactly *n* ms, or never. A strip holding a steady color sleeps for the whole hold.
 - **Overlapping segments.** Paint a background across the whole strip and an alert over it; remove the alert and the background is still running, exactly where it would have been.
 - **Two plug-in points.** Replace where a pixel looks on the timeline, what color is there, or both, and keep segments, brightness, gamma and the sleep hint working.
