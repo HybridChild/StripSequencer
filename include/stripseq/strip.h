@@ -4,15 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Strip: the segment list and the frame loop.
+/* Strip: the segment list, and render(), which paints it into your buffer.
  *
- * The strip owns its segments; the pixel buffer is yours. Rendering is a pure
- * function of the segments and the time you hand in -- nothing accumulates
- * between frames, and there is no 16-bit shadow buffer, because that would be
- * the per-pixel state docs/DESIGN.md forbids outright.
- *
- * Note what is absent: no LED type, no driver reference, no clock object, no
- * callbacks. Everything platform-shaped lives outside.
+ * Rendering is a pure function of the segments and the time you hand in, and
+ * nothing accumulates between frames. Never keep a copy of the pixels at sixteen
+ * bits: that would be per-pixel state. Whatever belongs to a platform -- the
+ * chip, the driver, the clock -- stays outside.
  */
 
 #ifndef STRIPSEQ_STRIP_H_
@@ -68,13 +65,9 @@ public:
      * segment is a plain statement. */
     bool add(const Segment& s);
 
-    /* The sequencer is the handle for the segments it drives. The application
-     * already holds it by name, so a segment needs no ID of its own. One
-     * sequencer may drive several segments, and remove() and finished() take
-     * them together.
-     *
-     * Removes every segment seq drives and leaves the rest in order. Having
-     * none to remove is not an error, so nobody has to ask first.
+    /* Removes every segment seq drives and leaves the rest in order. Having
+     * none to remove is not an error, so nobody has to ask first. Why the
+     * sequencer is the handle is docs/DESIGN.md, "Segments".
      *
      * Removing a segment and adding another on the same sequencer is how one is
      * changed or resized. A segment holds no animation state, so the animation
@@ -103,9 +96,8 @@ public:
      * False when seq drives nothing here, so code that removes a finished
      * overlay and then reacts to its end does both once.
      *
-     * Only an answer, and the strip never acts on it: a finished segment keeps
-     * painting its landing color, which a wipe rests on and an alert does not
-     * want, and only the caller knows which it is. */
+     * Only an answer: the strip never acts on it, and a finished segment keeps
+     * painting its landing color until it is removed. */
     bool finished(const Sequencer& seq, int64_t now_ms) const;
     template <wrapping_tick T> bool finished(const Sequencer&, T) const = delete;
 

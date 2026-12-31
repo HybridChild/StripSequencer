@@ -43,7 +43,7 @@ consteval GammaTable make_gamma_table() {
     return table;
 }
 
-/* constexpr at namespace scope is constant-initialised, so the table is in
+/* constexpr at namespace scope is constant-initialized, so the table is in
  * flash with no startup code. */
 constexpr GammaTable gamma = make_gamma_table();
 

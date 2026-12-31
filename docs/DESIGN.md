@@ -212,7 +212,9 @@ When two good properties pull against each other, the higher one wins. Each has 
 
 **A channel has 16 bits, and only the buffer has 8.** A slow fade between two dim colors crosses few 8-bit levels, and rounding on the way would show. The price is that a step takes 12 bytes, or 16 with the white channel.
 
-**Gamma is always applied, after blending.** The eye sees a change in dim light far better than the same change in bright light. A fade that is even in emitted light seems to stay bright for most of its length and then snap off near the bottom. A table of 256 bytes bends every level onto a curve the eye reads as even. The price is at the dim end, where neighboring levels come out the same and [dim colors go dark](FEATURES.md#brightness-and-gamma).
+**Gamma is always applied, after blending.** The eye sees a change in dim light far better than the same change in bright light. A fade that is even in emitted light seems to stay bright for most of its length and then snap off near the bottom. A table of 256 bytes bends every level onto a curve the eye reads as even. The price is at the dim end, where neighboring levels come out the same.
+
+**Brightness is applied before gamma, so the knob is even to the eye as well.** A brightness of 128 looks about half as bright as 255. Applied after gamma, 128 would halve the light, which still looks about three quarters as bright, and most of the effect would be crowded in at the bottom of the range. The price is that it moves every color toward the dim end, where [dim colors go dark](FEATURES.md#brightness-and-gamma) and mixed ones shift in hue.
 
 **White is a fourth channel, and the library never invents it.** Strips such as the SK6812 have a white LED in every pixel, and white is set, faded and dimmed like the other three. Never derive it from them. Moving the common part of red, green and blue over to white looks like one line of code, but the white LED has a color of its own, usually warmer, so the hue shifts by an amount that depends on the strip. An application that wants it can do it on the colors it builds, and tune it by eye. For the same reason `Color::hsv()` leaves white at 0.
 

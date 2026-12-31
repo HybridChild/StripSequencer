@@ -24,11 +24,9 @@ namespace stripseq {
 /* Writes c as 3 bytes, or 4 in an RGBW build, in r, g, b, w order -- the
  * driver owns the wire order. Brightness scales each channel while it is still
  * 16-bit, in the space colors are written in, and only then does gamma map it
- * to the 8-bit emitted level. That makes the knob even to the eye: 128 looks
- * half as bright. The price is at the dim end, which needs levels below one
- * byte: channels round to 0 at different knob settings, so hue drifts, and
- * below 22 even full white is black. notes/gamma-and-color-guide.md works
- * through the trade. 255 leaves the color as it is, 0 gives black. */
+ * to the 8-bit emitted level, so 128 looks half as bright. Why in that order
+ * is docs/DESIGN.md, "Color", and notes/gamma-and-color-guide.md works through
+ * what it costs at the dim end. 255 leaves the color as it is, 0 gives black. */
 void to_bytes(Color c, uint8_t brightness, uint8_t* out);
 
 }  // namespace stripseq

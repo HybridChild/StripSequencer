@@ -4,19 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Sequence: pure description, and the one question the whole design is built
- * around -- given a playhead, what color is here, and how long does it stay?
+/* Sequence: the description of an animation, and the one question it answers --
+ * given a playhead, what color is here, and how long does it stay?
  *
- * Two types share the work. SequenceBuf<N> is the storage: it holds up to N
- * steps inline, behind no pointer, so one built at compile time sits whole in
- * flash and takes no more of it than its own steps need. Sequence refers to a
- * SequenceBuf of any size, and is what a sequencer plays, so the lookup is
- * compiled once and nothing but the builder and the storage knows an N.
+ * SequenceBuf<N> holds up to N steps. Sequence refers to a SequenceBuf of any
+ * size, and is what everything else takes. Neither has any state.
+ * SequenceBuilder makes them, while compiling or at run time.
  *
- * Neither holds any state or references any hardware, and a sequence can be
- * built at compile time (SequenceBuilder::build_const) or at run time (build).
- *
- * The mechanism is docs/DESIGN.md, "A sequence is a lookup table".
+ * The mechanism is docs/DESIGN.md, "A sequence is a lookup table", and why there
+ * are two types is under "Sequences".
  */
 
 #ifndef STRIPSEQ_SEQUENCE_H_
@@ -182,11 +178,9 @@ public:
     template <uint8_t N>
     Sequence(const SequenceBuf<N>&&) = delete;
 
-    /* The one question a sequence answers. The playhead is signed and unbounded:
-     * negative means before the timeline, large means past the end. Durations
-     * elsewhere are uint32_t and clock readings int64_t; a playhead is signed, and
-     * it must be -- a pixel pointing before the start of a timeline is the
-     * mechanism, not an edge case. */
+    /* What shows at this place on the timeline, for any playhead at all. An
+     * endless sequence takes it modulo the loop. A finite one shows its start
+     * color below 0 and its landing color past its end. */
     Sample at(int32_t playhead_ms) const;
 
 private:

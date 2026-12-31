@@ -1,10 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code working in this repository. It covers how to *operate* here; why the library is shaped the way it is lives in `docs/DESIGN.md` and in the comments beside the code.
-
-## What this is
-
-An OS-agnostic C++20 library for animating WS2812-style LED strips: a **standalone CMake library** that a Zephyr module wraps, with no Zephyr, heap, exceptions, RTTI or floating point anywhere in the core.
+**StripSequencer** is an OS-agnostic C++20 library for animating WS2812-style LED strips: a standalone CMake library that a Zephyr module wraps.
 
 ## Stop and ask when something is unclear
 
@@ -14,26 +10,68 @@ Asking is cheap here and guessing is not. An unexamined assumption does not just
 
 This is not licence to stop at every fork. Do everything that does not depend on the answer first, then ask once, with the question narrowed to what actually blocks.
 
-## Where decisions live
+## Where things are explained
 
-- **[`docs/DESIGN.md`](docs/DESIGN.md) — why.** The mechanism: a sequence as a stateless lookup table indexed by a continuous playhead, `pixel_delay` as the whole spatial dimension, the one plug-in point, hold as a binding contract rather than advice, and the invariant that there is **no per-pixel state inside the library, ever**. Also the supporting decisions and the non-goals. Read it first; everything else assumes it.
-- **The headers and sources — what, and why this way.** Every decision about a name, a signature, a layout or an algorithm is recorded in the comment beside the declaration or definition it governs. The same holds for the build: `CMakeLists.txt`, `cmake/*.cmake`, `zephyr/` and the sample's overlay and `prj.conf` carry their reasons with them.
-- **[`docs/FEATURES.md`](docs/FEATURES.md) — how it is used.** Every feature in the order a reader needs it, then the recipes. Its C++ blocks are the acceptance criteria: `cmake/stripseq_docs.cmake` extracts them, `tests/docs.cpp` compiles and runs them, and `tests/docs_on_zephyr` compiles the section on Zephyr. A block may use only what an earlier block defines. If a recipe turns awkward, that is a finding about the API, not a reason to hide it in the test. If Blink takes more than describing the sequence and loading, starting and placing it, something is wrong upstream.
-- **[`README.md`](README.md) — what it offers.** The front door. Its C++ is compiled the same way.
-- **[`samples/strip_demo/README.md`](samples/strip_demo/README.md) — the bench.** The sample, and the order to look in when the hardware disagrees with the host.
-- **[`samples/frame_cost/README.md`](samples/frame_cost/README.md) and [`tools/footprint/README.md`](tools/footprint/README.md) — what it costs.** Cycles per frame on the bench, and flash and object sizes on a bare-metal Cortex-M0 and M4. Both feed the README's footprint figures, which are copied by hand, so a change that moves them reruns the tool and updates the README.
+Each fact has one home. Correct it there, and point to it from everywhere else, this file included.
 
-When something is decided, record it beside the thing it decides. Don't start a decision log.
+| Source | Holds | Read it before |
+| --- | --- | --- |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | The mechanism, the priorities, the non-goals with the rule for what belongs in the library, and the decisions with their prices | changing behavior, adding a feature, or assessing the library |
+| [`docs/FEATURES.md`](docs/FEATURES.md) | How the API is used, then the recipes | writing a sample, a recipe or anything else that calls the library |
+| The comment beside a declaration or definition | Its contract, and the reasons that concern it alone | changing it |
+| The comments in `CMakeLists.txt`, `cmake/`, `zephyr/`, and a sample's overlay and `prj.conf` | Why the build and the board are set up this way, and what was verified against the driver source | changing them, or deriving a driver's behavior again |
+| [`samples/strip_demo/README.md`](samples/strip_demo/README.md) | The boards, and the order to look in when the hardware disagrees with the host | working at the bench |
+| [`reports/`](reports/), [`samples/frame_cost/`](samples/frame_cost/README.md) | Flash and object sizes for each release; cycles per frame, measured on the bench | making a claim about size or speed |
+| [`README.md`](README.md) | What the library is for, one complete example, the settings, headline numbers | |
+| [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes, under `[Unreleased]` until a release | finishing a user-visible change |
+
+**A reason that concerns one declaration stays in the comment beside it. A reason that shapes the library goes to DESIGN.md**, as a choice, its reason and its price, and the comment points there. When something is decided, record it in the one of these it belongs to. Don't start a decision log.
 
 ## Ground rules
 
-These hold for every change.
+These hold for every change. DESIGN.md gives the reasons.
 
-- **The library never sets a toolchain flag.** Zephyr owns the compiler, the standard library, the optimisation level and the warning set for anything built inside it. The core target states `cxx_std_20` as a compile feature — a requirement CMake reconciles with the consumer — and nothing else. Warnings are applied only when `PROJECT_IS_TOP_LEVEL`, so they shape our own builds and never a consumer's.
-- **No floating point anywhere in the library**, not even at compile time. Many Cortex-M parts have no FPU, soft-float pulls in library code, and integer math is bit-exact across compilers, which is what makes the golden-frame hashes meaningful. Tests may use `double` as an independent oracle.
-- **No dynamic initialisation at file scope, and no function-local statics.** A function-local static with a non-constant initialiser emits a guard variable and calls `__cxa_guard_acquire`. Every table is `constexpr` or a `const` array in flash. `scripts/cross-check.sh` fails on an `.init_array` entry or a guard variable in any object.
-- **Only `<cstdint>` and `<cstddef>`.** They are what Zephyr's default minimal C++ library provides, so a third header is a library that does not build there. Where a `min` is wanted, write it. `scripts/cross-check.sh` enforces this, along with an allowlist of the run-time helpers each object may call.
-- **Every change ends green**: all three variants (`default`, `rgbw`, `tight`) on gcc and clang, the cross-check for both cores, and the Zephyr builds of the samples: `scripts/twister.sh`, every sample on every board and in every configuration its `sample.yaml` names.
+- **There is no per-pixel state inside the library, ever.** Every frame is made from the time alone.
+- **The library never sets a toolchain flag.** The core target states `cxx_std_20` as a compile feature and nothing else. Warnings are applied only when `PROJECT_IS_TOP_LEVEL`, so they shape our own builds and never a consumer's.
+- **No heap, exceptions, RTTI or Zephyr in the core, and no floating point anywhere in the library**, not even at compile time. Tests may use `double` as an independent oracle.
+- **No dynamic initialization at file scope, and no function-local statics**, whose guard calls `__cxa_guard_acquire`. Every table is `constexpr` or a `const` array in flash.
+- **Only `<cstdint>` and `<cstddef>`.** Where a `min` is wanted, write it.
+- **Every change ends green**: all three variants (`default`, `rgbw`, `tight`) on gcc and clang, the cross-check for both cores, and `scripts/twister.sh`, which builds every sample on every board and in every configuration its `sample.yaml` names, and the code of FEATURES.md.
+
+`scripts/cross-check.sh` enforces the two headers, the initialization rule and an allowlist of the run-time helpers each object may call.
+
+## Commands
+
+```sh
+scripts/build.sh && scripts/test.sh            # all three variants with the default compiler, in seconds
+scripts/build.sh gcc && scripts/test.sh gcc    # with GCC; on macOS, set STRIPSEQ_GCC_SUFFIX=-16 for Homebrew's
+scripts/cross-check.sh                         # bare-metal Cortex-M0 and M4
+scripts/twister.sh                             # Zephyr; ZEPHYR_WORKSPACE points it at a workspace
+tools/footprint/footprint.sh                   # flash and object sizes
+```
+
+The figures in README.md are copied by hand from the footprint report, so a change that moves them reruns the tool and updates both.
+
+## Writing code against the API
+
+FEATURES.md is the reference. The mistakes most easily made:
+
+- After a control call, such as `play()`, `seek()`, `add()` or `set_brightness()`, render again at once. The last hold did not know about the call.
+- A steady color is loaded and never played. If it plays, the device wakes at the end of every step to draw the same thing.
+- A `ColorFn` whose color may still change returns 0, or the time until it does. `hold_forever` means never again, and the strip adds the paused case by itself.
+- A `ColorFn`'s `index` counts from the start of its segment, not of the strip.
+- Time is an `int64_t` that never wraps. Casting a 32-bit tick to `int64_t` compiles, and every animation jumps after 49.7 days: extend it, as FEATURES.md does in "The clock".
+- The buffer holds red, green, blue and white, in that order. The chip's order is the driver code's business.
+- Keep what `build_const()` returns in a `constexpr auto`. A `Sequence` only refers to it.
+- A segment that is removed and added again goes on top, so add its overlays again after it.
+
+## Tests
+
+- `tests/` has one file per area, and every file is compiled once for each variant. A case that needs the white channel or more than two segments guards itself with the setting.
+- The C++ blocks of README.md and FEATURES.md are the acceptance criteria. `cmake/stripseq_docs.cmake` extracts them, `tests/docs.cpp` compiles and runs them, and `tests/docs_on_zephyr` compiles the section on Zephyr. A block may use only what an earlier block defines.
+- **If a recipe turns awkward, that is a finding about the API**, not a reason to hide it in the test. If Blink takes more than describing the sequence and loading, starting and placing it, something is wrong upstream.
+- A golden hash pins the frames of each recipe. One that changes is a bug, unless the change is meant to alter what a strip shows.
+- What must not compile or link is tested by a probe in `tests/compile_fail/`, run when CMake configures.
 
 ## The guides in `notes/`
 
@@ -43,4 +81,19 @@ The guides follow a shared skeleton, and an edit keeps it: an opening roadmap, n
 
 ## Bench hardware
 
-A Nucleo-H753ZI driving an 11-pixel RGBW strip over I2S3 on PD6, via `worldsemi,ws2812-i2s`. The one fact that reaches into everything host-side: the board runs `STRIPSEQ_WHITE_CHANNEL=1`, which is **not** the library default, so RGBW is a first-class entry in the host test matrix rather than a variant. What has been verified against the driver source is recorded where it applies — the overlay, `prj.conf`, `zephyr/Kconfig` and the module's `led_strip` adapter — so check there before re-deriving it.
+An 11-pixel RGBW strip. Its main board is a Nucleo-H753ZI, over I2S3 on PD6 through `worldsemi,ws2812-i2s`. The Nucleo-U083RC, F072RB and F401RE drive the same strip over SPI, and strip_demo's README says what each needs from Zephyr.
+
+The one fact that reaches into everything host-side: the bench runs `STRIPSEQ_WHITE_CHANNEL=1`, which is **not** the library default, so RGBW is a first-class entry in the host test matrix.
+
+## Vocabulary
+
+Use these words, in code, comments and documents. Spelling is American.
+
+- **sequence**: the description of an animation, made of **steps**. A step is a **fade** or a hold.
+- **playhead**: the place on a sequence's timeline that shows now. A **sequencer** supplies it, and **plays** or stands still.
+- **segment**: a run of pixels showing one sequencer. **`pixel_delay`** is how far each pixel **lags** the one before it, and the **stagger** is the lag across the segment.
+- **start color** and **landing color**: what a finite sequence shows before its start and after its end.
+- **the hold**: what `render()` returns, how long the picture stays as it is. A **control call** ends it early.
+- **finished**: every pixel of a playing, finite sequence has landed. A paused sequencer is never finished.
+- **background** and **overlay**: a segment, and one added after it that covers it.
+- **variant**: the library built with one set of settings.

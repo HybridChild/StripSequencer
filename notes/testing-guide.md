@@ -262,7 +262,7 @@ cmake --build build --target headers_default
 
 ```
 FAILED: CMakeFiles/headers_default.dir/header_alone/strip.cpp.o
-include/stripseq/strip.h:62:20: error: unknown type name 'Segment'
+include/stripseq/strip.h:65:20: error: unknown type name 'Segment'
 ```
 
 A full build would have failed here too, from a second direction: `src/strip.cpp` includes its own header first, which makes every library source a check of that one header. The generated TUs cover the headers no source puts first — `color.h`, `config.h` and the umbrella — and do not depend on that convention holding.
