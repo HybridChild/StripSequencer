@@ -239,7 +239,7 @@ cmake --build build --target tests_rgbw && ./build/tests_rgbw -tc='a pixel takes
 ```
 
 ```
-values: CHECK( rgb(0, 0, 10) == rgb(65535, 0, 0) )
+values: CHECK( rgb(30, 0, 0) == rgb(65535, 0, 0) )
 ```
 
 A sequence the test built as red comes back as a color nobody wrote: `Sequence::at()` was compiled reading one layout and the test wrote another. That is the bug from §6, showing up far from its cause and looking like an arithmetic error in the sequence code. Nothing in the failure points at the build system. Do not run the whole binary: some cases never finish, which is the same bug looking like a hang. **Revert both changes** and rebuild.

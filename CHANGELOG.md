@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Breaking
 
 - **Gamma correction is always applied**, and is no longer a build option. Linear output is a [non-goal](docs/DESIGN.md#non-goals).
+- **Each sequence is stored at its own size**, so one of two steps takes 44 bytes rather than 116, or 56 rather than 152 in RGBW. The builder is told how many steps to make room for, `SequenceBuilder<2>{}`, and what it builds is a `SequenceBuf<2>`. A `Sequence` now refers to one of any size: declare constants `constexpr auto`, and pass a `Sequence` by value.
+- `STRIPSEQ_MAX_STEPS` and `CONFIG_STRIPSEQ_MAX_STEPS` are gone. `TooManySteps` counts against the builder's own capacity.
+- `Sequencer::sequence()` returns a `Sequence` by value.
 
 ### Added
 
@@ -21,7 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The samples build against Zephyr v4.5.0.
-- A `Sequencer` takes 16 bytes on a 32-bit target rather than 24.
 
 ## [0.1.0] - 2026-10-18
 

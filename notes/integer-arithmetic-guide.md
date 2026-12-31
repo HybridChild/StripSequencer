@@ -110,7 +110,7 @@ return static_cast<uint16_t>(elapsed * full / duration);
 
 The ratio barely moves. What is lost is resolution in `elapsed`, and the loop stops as soon as the duration is back in (32768, 65536], so one remaining unit of `elapsed` is worth at most two of the 65,536 levels of progress, however long the fade. Nobody can see that. And halving a smaller number never produces a bigger one, so progress stays monotonic.
 
-**Validation: when the check itself wraps.** `SequenceBuilder::build()` rejects anything over 2²⁹ ms in total. The total is a sum of up to eight `uint32_t` durations times a `uint16_t` repeat count, and in `uint32_t` both operations wrap silently: 2¹⁷ ms repeated 2¹⁵ times is 2³², which wraps to exactly **0**, and a zero-length total passes a "too long?" check with room to spare. So the check is done in `uint64_t`, with a written bound — at most 8 × (2³² − 1) × (2¹⁶ − 1), under 2⁵¹ — showing that *it* cannot wrap. A multiply in 64 bits is cheap (§1), and this one runs once per build, not per pixel.
+**Validation: when the check itself wraps.** `SequenceBuilder::build()` rejects anything over 2²⁹ ms in total. The total is a sum of up to 255 `uint32_t` durations times a `uint16_t` repeat count, and in `uint32_t` both operations wrap silently: 2¹⁷ ms repeated 2¹⁵ times is 2³², which wraps to exactly **0**, and a zero-length total passes a "too long?" check with room to spare. So the check is done in `uint64_t`, with a written bound — at most 255 × (2³² − 1) × (2¹⁶ − 1), under 2⁵⁶ — showing that *it* cannot wrap. A multiply in 64 bits is cheap (§1), and this one runs once per build, not per pixel.
 
 The last example is the important one, because unsigned wrap is *defined*. UBSan reports the signed overflow in the naive lerp; it says nothing about the wrapped total, because there is nothing undefined to report. The only defence is a test at the boundary that wrapping would cross — which is what the "totals that overflow `uint32_t`" case in `tests/sequence.cpp` is, and §10 Exercise 5 shows it catching exactly this mistake.
 
@@ -402,13 +402,13 @@ cd "$REPO" && cmake --build build --target tests_default && ./build/tests_defaul
 
 ```
 TEST CASE:  TooLong: totals that overflow uint32_t are still too long
-tests/sequence.cpp:489: ERROR: CHECK( error_of(SequenceBuilder{}.hold(colors::red, 1u << 17).repeat(32768)) == Error::TooLong ) is NOT correct!
+tests/sequence.cpp:544: ERROR: CHECK( error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32768)) == Error::TooLong ) is NOT correct!
   values: CHECK( 0 == 7 )
-tests/sequence.cpp:491: ERROR: CHECK( error_of(SequenceBuilder{}.hold(colors::red, 1u << 17).repeat(32769)) == Error::TooLong ) is NOT correct!
+tests/sequence.cpp:546: ERROR: CHECK( error_of(SequenceBuilder<1>{}.hold(colors::red, 1u << 17).repeat(32769)) == Error::TooLong ) is NOT correct!
   values: CHECK( 0 == 7 )
-tests/sequence.cpp:494: ERROR: CHECK( error_of(SequenceBuilder{}.hold(colors::red, 1u << 31).hold(colors::red, 1u << 31)) == Error::TooLong ) is NOT correct!
+tests/sequence.cpp:549: ERROR: CHECK( error_of(SequenceBuilder<2>{}.hold(colors::red, 1u << 31).hold(colors::red, 1u << 31)) == Error::TooLong ) is NOT correct!
   values: CHECK( 8 == 7 )
-[doctest] test cases:  3 | 2 passed | 1 failed | 116 skipped
+[doctest] test cases:  3 | 2 passed | 1 failed | 106 skipped
 ```
 
 **Revert it.** The values are `Error` enumerators: 7 is `TooLong`, 0 is `None` — a sequence of 2³² ms *accepted* — and 8 is `ZeroLengthLoop`. That last one is worth a second look: two steps of 2³¹ ms wrapped to an endless loop of 0 ms, and a different check caught it for the wrong reason. The other two `TooLong` cases, which never leave 32 bits, still pass.

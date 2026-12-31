@@ -27,8 +27,9 @@ using namespace stripseq;
 
 namespace {
 
-Sequence built(const SequenceBuilder& b) {
-    Sequence s;
+template <uint8_t N>
+SequenceBuf<N> built(const SequenceBuilder<N>& b) {
+    SequenceBuf<N> s;
     REQUIRE(b.build(s) == Error::None);
     return s;
 }
@@ -46,11 +47,11 @@ constexpr int32_t largest_lag_ms = (int32_t{1} << 23) - 1;
 constexpr int32_t largest_lead_ms = int32_t{1} << 23;
 
 /* 777 ms a loop, which divides neither a power of two nor a day. */
-constexpr Sequence endless_777 =
-    SequenceBuilder{}.hold(colors::red, 400).fade_to(colors::green, 377).build_const();
+constexpr auto endless_777 =
+    SequenceBuilder<2>{}.hold(colors::red, 400).fade_to(colors::green, 377).build_const();
 
 /* The Wipe recipe's sequence: black, 200 ms of fade, then green for good. */
-constexpr Sequence wipe = SequenceBuilder{}
+constexpr auto wipe = SequenceBuilder<1>{}
                               .start_color(colors::black)
                               .fade_to(colors::green, 200)
                               .landing_color(colors::green)
@@ -58,8 +59,8 @@ constexpr Sequence wipe = SequenceBuilder{}
                               .build_const();
 
 /* Long enough that the worked examples below never reach its end. */
-constexpr Sequence finite_long =
-    SequenceBuilder{}.hold(colors::red, 100000).landing_color(colors::green).repeat(1).build_const();
+constexpr auto finite_long =
+    SequenceBuilder<1>{}.hold(colors::red, 100000).landing_color(colors::green).repeat(1).build_const();
 
 int32_t mod_loop(int64_t position, uint32_t loop) {
     return static_cast<int32_t>(((position % loop) + loop) % loop);
@@ -114,11 +115,13 @@ static_assert(no_call_takes<uint8_t>);
 /* ------------------------------------------------------------------------ */
 
 /* A sequencer refers to what it loads, so a temporary would dangle at the end
- * of the statement that loaded it. */
-static_assert(loads<const Sequence&>);
-static_assert(loads<Sequence&>);
-static_assert(!loads<Sequence>, "a temporary must not compile");
-static_assert(!loads<const Sequence&&>);
+ * of the statement that loaded it. A temporary Sequence is only a reference
+ * itself, and copying it is fine. */
+static_assert(loads<const SequenceBuf<2>&>);
+static_assert(loads<SequenceBuf<2>&>);
+static_assert(!loads<SequenceBuf<2>>, "a temporary must not compile");
+static_assert(!loads<const SequenceBuf<2>&&>);
+static_assert(loads<Sequence>);
 
 TEST_CASE("a default sequencer stands at 0, not playing, with no steps") {
     Sequencer seq;
@@ -152,15 +155,14 @@ TEST_CASE("load resets the playhead to 0 and stops it") {
 }
 
 TEST_CASE("load refers to the sequence, so a rebuild into it shows at once") {
-    Sequence s = built(SequenceBuilder{}.hold(colors::red, 1000));
+    auto s = built(SequenceBuilder<2>{}.hold(colors::red, 1000));
     Sequencer seq;
     seq.load(s);
     seq.play(0);
     REQUIRE(seq.playhead(250) == 250);
-    CHECK(&seq.sequence() == &s);
 
     /* Still playing, from where it was: rebuilding is not reloading. */
-    REQUIRE(SequenceBuilder{}.hold(colors::blue, 500).hold(colors::green, 500).build(s) == Error::None);
+    REQUIRE(SequenceBuilder<2>{}.hold(colors::blue, 500).hold(colors::green, 500).build(s) == Error::None);
     CHECK(seq.playing());
     CHECK(seq.playhead(750) == 750);
     CHECK(seq.sequence().at(seq.playhead(250)).color == colors::blue);
@@ -182,9 +184,9 @@ TEST_CASE("the cookbook's worked example, call by call") {
 }
 
 TEST_CASE("pause then play preserves the playhead exactly") {
-    for (const Sequence* s : {&finite_long, &endless_777}) {
+    for (const Sequence s : {Sequence(finite_long), Sequence(endless_777)}) {
         Sequencer seq;
-        seq.load(*s);
+        seq.load(s);
         seq.play(50);
 
         /* Pause at an awkward instant, sit out an awkward gap, carry on. */
@@ -325,7 +327,7 @@ TEST_CASE("a negative playhead plays toward 0") {
 /* ------------------------------------------------------------------------ */
 
 TEST_CASE("the cookbook's endless example") {
-    const Sequence red_black = built(SequenceBuilder{}.hold(colors::red, 250).hold(colors::black, 250));
+    const auto red_black = built(SequenceBuilder<2>{}.hold(colors::red, 250).hold(colors::black, 250));
     Sequencer seq;
     seq.load(red_black);
     seq.play(1000);
@@ -372,19 +374,19 @@ TEST_CASE("an endless playhead is exact on the longest loop and at either end of
      * closest to the top of a uint32_t, and odd, so that no power of two
      * divides it, across the positions above; and positions whose high word
      * is full, on both loops. */
-    constexpr Sequence longest_loop =
-        SequenceBuilder{}.hold(colors::red, 1).fade_to(colors::green, longest_total_ms - 2).build_const();
-    static_assert(longest_loop.loop_duration_ms() == longest_total_ms - 1);
-    const uint32_t loop = longest_loop.loop_duration_ms();
+    constexpr auto longest_loop =
+        SequenceBuilder<2>{}.hold(colors::red, 1).fade_to(colors::green, longest_total_ms - 2).build_const();
+    static_assert(Sequence(longest_loop).loop_duration_ms() == longest_total_ms - 1);
+    const uint32_t loop = Sequence(longest_loop).loop_duration_ms();
 
-    for (const Sequence* s : {&endless_777, &longest_loop}) {
+    for (const Sequence s : {Sequence(endless_777), Sequence(longest_loop)}) {
         Sequencer seq;
-        seq.load(*s);
+        seq.load(s);
         seq.play(0);
         for (int64_t position : {INT64_MIN, INT64_MIN + 1, -two_32 * loop, -two_32 * loop - 1,
                                  two_32 * loop - 1, two_32 * loop, INT64_MAX - 1, INT64_MAX}) {
             CAPTURE(position);
-            CHECK(seq.playhead(position) == mod_loop(position, s->loop_duration_ms()));
+            CHECK(seq.playhead(position) == mod_loop(position, s.loop_duration_ms()));
         }
     }
 
@@ -460,7 +462,7 @@ TEST_CASE("no_sequence unloads: black, held forever, wherever the clock is") {
     seq.play(0);
     seq.load(no_sequence);
     for (const Sequencer& s : {seq, Sequencer{}}) {
-        CHECK(&s.sequence() == &no_sequence);
+        CHECK(s.sequence().loop_duration_ms() == 0);
         CHECK_FALSE(s.playing());
         for (int64_t now : {int64_t{0}, int64_t{1234}, two_40}) {
             CAPTURE(now);

@@ -7,10 +7,14 @@
 /* Sequence: pure description, and the one question the whole design is built
  * around -- given a playhead, what color is here, and how long does it stay?
  *
- * A sequence holds its steps inline, behind no pointer, so one built at compile
- * time sits whole in flash and a sequencer only has to refer to it. It holds no
- * state, references no hardware, and can be built at compile time
- * (SequenceBuilder::build_const) or at run time (build).
+ * Two types share the work. SequenceBuf<N> is the storage: it holds up to N
+ * steps inline, behind no pointer, so one built at compile time sits whole in
+ * flash and takes no more of it than its own steps need. Sequence refers to a
+ * SequenceBuf of any size, and is what a sequencer plays, so the lookup is
+ * compiled once and nothing but the builder and the storage knows an N.
+ *
+ * Neither holds any state or references any hardware, and a sequence can be
+ * built at compile time (SequenceBuilder::build_const) or at run time (build).
  *
  * The mechanism is docs/DESIGN.md, "A sequence is a lookup table, not a tape".
  */
@@ -71,10 +75,9 @@ struct Step {
  * sits beside the six-byte `color`, so the two share one eight-byte span and
  * `duration_ms`, before them or after, needs no padding. Never put the
  * duration between them: each is then padded out to its own four-byte
- * boundary, 16 bytes rather than 12 in an RGB build, four more per step,
- * multiplied by STRIPSEQ_MAX_STEPS in every sequence. An RGBW build is 16 in
- * every order, since the eight-byte color already ends aligned; only RGB is
- * sensitive, and RGB is the default. */
+ * boundary, 16 bytes rather than 12 in an RGB build, four more for every step
+ * of every sequence. An RGBW build is 16 in every order, since the eight-byte
+ * color already ends aligned; only RGB is sensitive, and RGB is the default. */
 static_assert(sizeof(Step) == (STRIPSEQ_WHITE_CHANNEL ? 16 : 12),
               "Step has picked up padding -- check field order.");
 
@@ -111,11 +114,69 @@ enum class Error : uint8_t {
     ZeroLengthLoop,          /* an endless loop of 0 ms has nowhere to wrap to */
 };
 
-class SequenceBuilder;
+namespace detail {
 
+/* Everything about a sequence but its steps, and so the part whose type does
+ * not depend on how many there are. */
+struct SequenceInfo {
+    uint8_t  count = 0;      /* steps in use */
+    uint16_t repeats = 0;    /* 0 = endless */
+    /* The sum of the steps' durations. Stored rather than summed, because at()
+     * needs it for every pixel of every frame and it cannot change once build()
+     * has written it. After count and repeats, which fill four bytes, so it
+     * lands aligned and adds no padding. */
+    uint32_t loop_ms = 0;
+    Color    start = {};     /* finite only; build() resolves the default */
+    Color    landing = {};   /* finite only; build() resolves the default */
+};
+
+/* What a Sequence that refers to no SequenceBuf points at, so that nothing
+ * reading one checks for null. inline, so there is one in the image. */
+inline constexpr SequenceInfo empty_sequence{};
+
+}  // namespace detail
+
+/* N is uint8_t because the steps are counted in one. A capacity over 255 is a
+ * narrowing error where it is written, rather than a count that wraps. */
+template <uint8_t N> class SequenceBuilder;
+
+/* Storage for a sequence of up to N steps: what build_const() returns and
+ * build() writes. Default-constructed it is empty: black, held forever. */
+template <uint8_t N>
+class SequenceBuf {
+    static_assert(N > 0, "a sequence needs room for at least one step");
+
+public:
+    constexpr SequenceBuf() = default;
+
+    Sample at(int32_t playhead_ms) const;   /* as Sequence::at() */
+
+private:
+    /* The builder is the only writer. Nothing else can put steps in, so every
+     * rule build() checks holds for every sequence at() is ever asked about. */
+    friend class SequenceBuilder<N>;
+    friend class Sequence;
+
+    detail::SequenceInfo info_ = {};
+    Step                 steps_[N] = {};
+};
+
+/* A sequence of any capacity, by reference: two pointers, cheap to copy. A
+ * function that takes a sequence takes one of these by value, and a SequenceBuf
+ * converts to it where it is passed. The SequenceBuf must outlive every
+ * Sequence made from it, and a rebuild into it shows through all of them. */
 class Sequence {
 public:
     constexpr Sequence() = default;          /* empty: black, held forever, like no_sequence */
+
+    /* Implicit, so that load(kBlink) reads as what it does. From a temporary it
+     * would dangle by the end of the statement, so that does not compile:
+     * keep what build_const() returns in a `constexpr auto`, never in a
+     * `constexpr Sequence`. */
+    template <uint8_t N>
+    constexpr Sequence(const SequenceBuf<N>& buf) : info_(&buf.info_), steps_(buf.steps_) {}
+    template <uint8_t N>
+    Sequence(const SequenceBuf<N>&&) = delete;
 
     /* The one question a sequence answers. The playhead is signed and unbounded:
      * negative means before the timeline, large means past the end. Durations
@@ -130,33 +191,24 @@ public:
      * as hold_forever.
      *
      * Neither can overflow: the builder rejects anything over 2^29 ms. */
-    constexpr uint32_t loop_duration_ms() const { return loop_ms_; }
+    constexpr uint32_t loop_duration_ms() const { return info_->loop_ms; }
     constexpr uint32_t total_duration_ms() const {
-        return repeats_ == 0 ? hold_forever : loop_duration_ms() * repeats_;
+        return info_->repeats == 0 ? hold_forever : loop_duration_ms() * info_->repeats;
     }
 
 private:
-    /* The builder is the only writer. Nothing else can produce a Sequence with
-     * steps in it, so every rule build() checks holds for every Sequence that
-     * at() is ever asked about. */
-    friend class SequenceBuilder;
-
-    Step     steps_[STRIPSEQ_MAX_STEPS] = {};   /* capacity: always allocated in full */
-    uint8_t  count_ = 0;                      /* of those, how many are live */
-    uint16_t repeats_ = 0;                    /* 0 = endless */
-    /* The sum of the live steps' durations. Stored rather than summed, because
-     * at() needs it for every pixel of every frame and it cannot change once
-     * build() has written it. After count_ and repeats_, which fill four bytes,
-     * so it lands aligned and adds no padding. */
-    uint32_t loop_ms_ = 0;
-    Color    start_ = {};                     /* finite only; build() resolves the default */
-    Color    landing_ = {};                   /* finite only; build() resolves the default */
+    const detail::SequenceInfo* info_ = &detail::empty_sequence;   /* never null */
+    const Step*                 steps_ = nullptr;   /* read only when info_ counts a step */
 };
+
+template <uint8_t N>
+Sample SequenceBuf<N>::at(int32_t playhead_ms) const {
+    return Sequence(*this).at(playhead_ms);
+}
 
 /* The sequence with no steps: black, held forever. A sequencer refers to it
  * until something is loaded, and load(no_sequence) is how to unload, so a
- * sequencer always has a sequence and nothing that reads one checks for null.
- * inline, so every translation unit shares the one object at one address. */
+ * sequencer always has a sequence. */
 inline constexpr Sequence no_sequence{};
 
 /* The compile-time failure path of SequenceBuilder::build_const(), one function
@@ -173,7 +225,7 @@ inline constexpr Sequence no_sequence{};
  * and it is ill-formed under -fno-exceptions, which is how Zephyr builds C++. */
 namespace invalid_sequence {
 void sequence_has_no_steps();
-void sequence_has_more_steps_than_STRIPSEQ_MAX_STEPS();
+void sequence_has_more_steps_than_its_capacity();
 void sequence_has_a_zero_duration_fade();
 void sequence_repeat_count_is_zero();
 void sequence_is_endless_but_has_a_landing_color();
@@ -182,13 +234,17 @@ void sequence_is_longer_than_2_pow_29_ms();
 void sequence_is_endless_but_its_loop_is_0_ms();
 }  // namespace invalid_sequence
 
+/* Builds a sequence of up to N steps. N is written out rather than counted from
+ * the calls: counting would make the builder change type on every one, and a
+ * sequence assembled in a loop from user input has no count to give. */
+template <uint8_t N>
 class SequenceBuilder {
 public:
     constexpr SequenceBuilder() = default;
 
     /* Every call below is a no-op once one has failed. The error is sticky:
-     * the first one is kept and build() reports it, so a tenth fade_to against
-     * a capacity of eight neither clobbers the eighth nor vanishes silently. */
+     * the first one is kept and build() reports it, so a third fade_to against
+     * a capacity of two neither clobbers the second nor vanishes silently. */
 
     constexpr SequenceBuilder& fade_to(Color c, uint32_t ms,
                                        Transition t = Transition::Linear) {
@@ -196,10 +252,10 @@ public:
             return *this;
         if (ms == 0 && t != Transition::Step)
             error_ = Error::ZeroDurationFade;
-        else if (seq_.count_ == STRIPSEQ_MAX_STEPS)
+        else if (seq_.info_.count == N)
             error_ = Error::TooManySteps;
         else
-            seq_.steps_[seq_.count_++] = Step{c, t, ms};
+            seq_.steps_[seq_.info_.count++] = Step{c, t, ms};
         return *this;
     }
     constexpr SequenceBuilder& hold(Color c, uint32_t ms) {   /* sugar for Transition::Step */
@@ -207,7 +263,7 @@ public:
     }
     constexpr SequenceBuilder& endless() {                    /* the default */
         if (error_ == Error::None)
-            seq_.repeats_ = 0;
+            seq_.info_.repeats = 0;
         return *this;
     }
     constexpr SequenceBuilder& repeat(uint16_t times) {
@@ -216,7 +272,7 @@ public:
         if (times == 0)
             error_ = Error::ZeroRepeatCount;   /* endless() is how to say "forever" */
         else
-            seq_.repeats_ = times;
+            seq_.info_.repeats = times;
         return *this;
     }
     /* Finite only. Left unset, build() resolves start_color to black and
@@ -226,14 +282,14 @@ public:
      * first step's color would make a one-step finite fade no fade at all. */
     constexpr SequenceBuilder& start_color(Color c) {
         if (error_ == Error::None) {
-            seq_.start_ = c;
+            seq_.info_.start = c;
             start_set_ = true;
         }
         return *this;
     }
     constexpr SequenceBuilder& landing_color(Color c) {
         if (error_ == Error::None) {
-            seq_.landing_ = c;
+            seq_.info_.landing = c;
             landing_set_ = true;
         }
         return *this;
@@ -246,39 +302,39 @@ public:
      * The finite-only colors are checked here rather than in their setters,
      * because the calls may come in any order: the wipe recipe sets
      * start_color() before repeat() has made the sequence finite. */
-    [[nodiscard]] constexpr Error build(Sequence& out) const {
+    [[nodiscard]] constexpr Error build(SequenceBuf<N>& out) const {
         if (error_ != Error::None)
             return error_;
-        if (seq_.count_ == 0)
+        if (seq_.info_.count == 0)
             return Error::NoSteps;
-        if (seq_.repeats_ == 0 && landing_set_)
+        if (seq_.info_.repeats == 0 && landing_set_)
             return Error::LandingColorOnEndless;
-        if (seq_.repeats_ == 0 && start_set_)
+        if (seq_.info_.repeats == 0 && start_set_)
             return Error::StartColorOnEndless;
 
         /* In uint64_t, because both the sum and the product overflow uint32_t
          * long before they look suspicious: eight steps of 2^29 ms, or one loop
          * of 2^16 ms repeated 2^16 times. Neither can overflow uint64_t, whose
-         * largest possible value here is 8 x (2^32 - 1) x (2^16 - 1). */
+         * largest possible value here is 255 x (2^32 - 1) x (2^16 - 1). */
         uint64_t loop = 0;
-        for (uint8_t i = 0; i < seq_.count_; ++i)
+        for (uint8_t i = 0; i < seq_.info_.count; ++i)
             loop += seq_.steps_[i].duration_ms;
-        const uint64_t total = seq_.repeats_ == 0 ? loop : loop * seq_.repeats_;
+        const uint64_t total = seq_.info_.repeats == 0 ? loop : loop * seq_.info_.repeats;
         if (total > max_duration_ms)
             return Error::TooLong;
         /* Only endless: a finite sequence of 0 ms is a clean edge, start_color
          * before zero and landing_color from it, while an endless one would
          * leave at() taking a playhead modulo 0. */
-        if (seq_.repeats_ == 0 && loop == 0)
+        if (seq_.info_.repeats == 0 && loop == 0)
             return Error::ZeroLengthLoop;
 
         out = seq_;
-        out.loop_ms_ = static_cast<uint32_t>(loop);   /* under 2^29, checked above */
-        if (seq_.repeats_ != 0) {
+        out.info_.loop_ms = static_cast<uint32_t>(loop);   /* under 2^29, checked above */
+        if (seq_.info_.repeats != 0) {
             if (!start_set_)
-                out.start_ = colors::black;
+                out.info_.start = colors::black;
             if (!landing_set_)
-                out.landing_ = seq_.steps_[seq_.count_ - 1].color;
+                out.info_.landing = seq_.steps_[seq_.info_.count - 1].color;
         }
         return Error::None;
     }
@@ -292,8 +348,8 @@ public:
      * where the call sits: build_const() compiles anywhere the whole
      * expression is constant, inside an ordinary function included, and stops
      * compiling the moment a color or duration comes from a variable. */
-    consteval Sequence build_const() const {
-        Sequence out{};
+    consteval SequenceBuf<N> build_const() const {
+        SequenceBuf<N> out{};
         using namespace invalid_sequence;
         switch (build(out)) {
         case Error::None:
@@ -302,7 +358,7 @@ public:
             sequence_has_no_steps();
             break;
         case Error::TooManySteps:
-            sequence_has_more_steps_than_STRIPSEQ_MAX_STEPS();
+            sequence_has_more_steps_than_its_capacity();
             break;
         case Error::ZeroDurationFade:
             sequence_has_a_zero_duration_fade();
@@ -334,14 +390,14 @@ private:
 
     /* The sequence under construction. build() copies it out and fills in the
      * defaults the two flags below call for. */
-    Sequence seq_ = {};
-    Error    error_ = Error::None;
+    SequenceBuf<N> seq_ = {};
+    Error          error_ = Error::None;
 
     /* Whether start_color() and landing_color() were called. Color has no spare
      * value to mean "unset" -- black is a legitimate start color -- and the
      * builder needs the distinction twice: to reject either call on an endless
      * sequence even when the color is black, and to know when build() should
-     * supply the default instead. Sequence keeps neither bit, so at() never
+     * supply the default instead. SequenceBuf keeps neither bit, so at() never
      * branches on one. Not std::optional: <optional> is outside the two
      * headers the core may include. */
     bool start_set_ = false;
@@ -365,8 +421,8 @@ private:
  *
  * Not named clock: with `using namespace stripseq`, that collides with
  * <time.h>'s clock() the moment both are in scope. */
-inline constexpr Sequence timebase =
-    SequenceBuilder{}.hold(colors::black, uint32_t{1} << 29).build_const();
+inline constexpr auto timebase =
+    SequenceBuilder<1>{}.hold(colors::black, uint32_t{1} << 29).build_const();
 
 }  // namespace stripseq
 

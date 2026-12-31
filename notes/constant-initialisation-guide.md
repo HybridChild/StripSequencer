@@ -34,19 +34,19 @@ The natural assumption is that `const` means "fixed at compile time". It does no
 Two equally `const` objects of the same type:
 
 ```cpp
-constexpr Sequence in_flash =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+constexpr auto in_flash =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
-Sequence make();                       // defined in some other file
-const Sequence at_startup = make();
+SequenceBuf<2> make();                 // defined in some other file
+const SequenceBuf<2> at_startup = make();
 ```
 
 Compiled for a Cortex-M, they could hardly be more different (§9, Exercise 1):
 
 | Declaration | Section | Costs |
 | --- | --- | --- |
-| `constexpr Sequence in_flash` | `.rodata`, 0x74 bytes | 116 bytes of flash, nothing else |
-| `const Sequence at_startup` | `.bss`, 0x74 bytes | 116 bytes of RAM, plus a 4-byte `.init_array` entry and a 16-byte `_GLOBAL__sub_I_…` that calls `make()` and writes the result |
+| `constexpr auto in_flash` | `.rodata`, 0x2c bytes | 44 bytes of flash, nothing else |
+| `const SequenceBuf<2> at_startup` | `.bss`, 0x2c bytes | 44 bytes of RAM, plus a 4-byte `.init_array` entry and a 16-byte `_GLOBAL__sub_I_…` that calls `make()` and writes the result |
 
 The `const` one lives in RAM, not flash, because something has to write it at startup and flash cannot be written by an ordinary store. Read the table as a rule: **whether an object is initialised at compile time is decided by its initialiser, not by its qualifiers.** `const` is about mutation; three other keywords are about initialisation, and they promise different things.
 
@@ -56,7 +56,7 @@ A `constexpr` **function** is one that *may* be evaluated at compile time. When 
 
 That double life is exactly what `SequenceBuilder` needs. Every builder method and `build()` itself is `constexpr`, so the one implementation serves both a sequence assembled at run time from user input — where an invalid one must come back as an `Error`, not a crash — and a sequence written in source and evaluated by the compiler. The repo's tests read `build()`'s verdict both ways: a `CHECK` at run time, and the same call inside a `static_assert` lambda at compile time.
 
-A `constexpr` **variable** is stricter, and this is where the guarantee lives. It must be initialised by a constant expression — if the compiler cannot evaluate the initialiser, the declaration does not compile. It is implicitly `const`. And its value is usable in later constant expressions, which is what lets `tests/sequence.cpp` write `static_assert(blink.loop_duration_ms() == 1000)` against a `constexpr Sequence blink`.
+A `constexpr` **variable** is stricter, and this is where the guarantee lives. It must be initialised by a constant expression — if the compiler cannot evaluate the initialiser, the declaration does not compile. It is implicitly `const`. And its value is usable in later constant expressions, which is what lets `tests/sequence.cpp` write `static_assert(Sequence(blink).loop_duration_ms() == 1000)` against a `constexpr auto blink`.
 
 So the variable half of `constexpr` is a promise and the function half is an invitation. That asymmetry is what §4 is about.
 
@@ -74,8 +74,8 @@ void sequence_has_a_zero_duration_fade();
 // ... one per Error
 }
 
-consteval Sequence build_const() const {
-    Sequence out{};
+consteval SequenceBuf<N> build_const() const {
+    SequenceBuf<N> out{};
     using namespace invalid_sequence;
     switch (build(out)) {
     case Error::None:
@@ -92,7 +92,7 @@ consteval Sequence build_const() const {
 On the valid path the compiler never reaches a call, so the evaluation succeeds. On an invalid path it reaches exactly one, and the diagnostic names it:
 
 ```
-sequence.h:306:46: error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
+sequence.h:364:46: error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 Three details carry most of the weight.
@@ -115,13 +115,13 @@ In particular, it does not say:
 The second one is easy to walk into. This compiles:
 
 ```cpp
-constinit const Sequence blink = SequenceBuilder{}.hold(colors::red, 500).build_const();
+constinit const auto blink = SequenceBuilder<1>{}.hold(colors::red, 500).build_const();
 ```
 
 and this, on the next line, does not:
 
 ```cpp
-static_assert(blink.loop_duration_ms() == 500);
+static_assert(Sequence(blink).loop_duration_ms() == 500);
 ```
 
 ```
@@ -131,7 +131,7 @@ note: 'blink' was not declared 'constexpr'
 
 Adding `const` does not rescue it. The language's old exception — a `const` variable of *integral or enumeration* type with a constant initialiser is usable in constant expressions — still applies to `constinit const int`, which is why the misconception survives. It does not extend to class types.
 
-So the two keywords split the territory cleanly. A `Sequence` table never changes after the compiler builds it, so it wants `constexpr`: in flash, and readable by `static_assert`. A `Strip` is the opposite — its segment list and brightness change constantly at run time, so it cannot be `const`, but it must still not run a constructor before `main`. That is exactly `constinit`, and it is how the cookbook declares one:
+So the two keywords split the territory cleanly. A sequence's table never changes after the compiler builds it, so it wants `constexpr`: in flash, and readable by `static_assert`. A `Strip` is the opposite — its segment list and brightness change constantly at run time, so it cannot be `const`, but it must still not run a constructor before `main`. That is exactly `constinit`, and it is how the cookbook declares one:
 
 ```cpp
 static uint8_t buffer[11 * Strip::bytes_per_pixel];
@@ -144,7 +144,7 @@ For that to compile, `Strip`'s constructor has to be `constexpr`, which is why i
 
 A namespace-scope variable that is `const` — and `constexpr` implies `const` — has **internal linkage** unless it says otherwise. Each translation unit that includes the header gets its own private copy, with its own address.
 
-For a 6-byte `Color` that is usually invisible: the compiler folds the value into the instructions that use it and never emits the object at all. For a 116-byte `Sequence` whose address is taken — `seq.load(kRainbow)` keeps a pointer to it — every file that loads it carries its own 116 bytes of flash, and `&kRainbow` compares unequal across files (§9, Exercise 6).
+For a 6-byte `Color` that is usually invisible: the compiler folds the value into the instructions that use it and never emits the object at all. For a 92-byte sequence of six steps whose address is taken — `seq.load(kRainbow)` keeps pointers into it — every file that loads it carries its own 92 bytes of flash, and `&kRainbow` compares unequal across files (§9, Exercise 6).
 
 C++17's inline variables fix this. `inline` gives the variable external linkage and tells the linker that identical definitions in many object files are the same object: GCC emits it as a weak symbol (`V` in `nm`), and the linker keeps one. That is why the palette in `color.h` is
 
@@ -152,7 +152,7 @@ C++17's inline variables fix this. `inline` gives the variable external linkage 
 inline constexpr Color red = Color::rgb8(255, 0, 0);
 ```
 
-and why the cookbook's shared rainbow is `inline constexpr Sequence kRainbow = SequenceBuilder{}…build_const();`, and the library's empty `no_sequence`, whose address a default sequencer holds and a test compares. All are constant-initialised into flash, nothing runs before `main`, and there is one of each in the image however many files use them.
+and why the cookbook's shared rainbow is `inline constexpr auto kRainbow = SequenceBuilder<6>{}…build_const();`, and so is the library's own empty sequence, which every sequencer points at until something is loaded. All are constant-initialised into flash, nothing runs before `main`, and there is one of each in the image however many files use them.
 
 ## 7. The function-local static
 
@@ -197,13 +197,13 @@ xcxx() { arm-none-eabi-g++ -std=c++20 -mcpu=cortex-m4 -mthumb -ffreestanding \
 #include <stripseq/sequence.h>
 using namespace stripseq;
 
-constexpr Sequence in_flash =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+constexpr auto in_flash =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
-Sequence make();
-const Sequence at_startup = make();
+SequenceBuf<2> make();
+const SequenceBuf<2> at_startup = make();
 
-const Sequence* use[] = {&in_flash, &at_startup};   // so neither is optimised away
+const SequenceBuf<2>* use[] = {&in_flash, &at_startup};   // so neither is optimised away
 ```
 
 ```sh
@@ -218,21 +218,21 @@ arm-none-eabi-objdump -h init.o | grep -E 'rodata|bss|init_array|\.data|text.sta
 00000000 r in_flash
 00000000 D use
   1 .data         00000008  ...
-  2 .bss          00000074  ...
+  2 .bss          0000002c  ...
   3 .text.startup 00000010  ...
   4 .init_array   00000004  ...
-  5 .rodata       00000074  ...
+  5 .rodata       0000002c  ...
 ```
 
 Note `use` as well: an array of addresses is constant-initialised, but it is not `const`, so it lands in `.data` — RAM, filled by the startup code's bulk copy, with no `.init_array` entry of its own.
 
-**Proves:** `const` did not decide where either object went. The `constexpr` one is 116 bytes of flash; the `const` one is 116 bytes of RAM plus an initialiser function and the array entry that calls it.
+**Proves:** `const` did not decide where either object went. The `constexpr` one is 44 bytes of flash; the `const` one is 44 bytes of RAM plus an initialiser function and the array entry that calls it.
 
 ### Exercise 2 — `constinit` turns the silent cost into an error
 
 *Demonstrates §5: the guarantee half.*
 
-In `init.cpp`, change the second declaration to `constinit const Sequence at_startup = make();`.
+In `init.cpp`, change the second declaration to `constinit const SequenceBuf<2> at_startup = make();`.
 
 ```sh
 xcxx -c init.cpp
@@ -240,7 +240,7 @@ xcxx -c init.cpp
 
 ```
 error: 'constinit' variable 'at_startup' does not have a constant initializer
-error: call to non-'constexpr' function 'stripseq::Sequence make()'
+error: call to non-'constexpr' function 'stripseq::SequenceBuf<2> make()'
 ```
 
 **Proves:** `constinit` is a check, not an optimisation. It cannot make `make()` run at compile time; it can only refuse to let the object be dynamically initialised without anyone noticing.
@@ -254,8 +254,8 @@ error: call to non-'constexpr' function 'stripseq::Sequence make()'
 #include <stripseq/sequence.h>
 using namespace stripseq;
 
-constinit const Sequence blink = SequenceBuilder{}.hold(colors::red, 500).build_const();
-static_assert(blink.loop_duration_ms() == 500);
+constinit const auto blink = SequenceBuilder<1>{}.hold(colors::red, 500).build_const();
+static_assert(Sequence(blink).loop_duration_ms() == 500);
 ```
 
 ```sh
@@ -263,9 +263,9 @@ xcxx -c readback.cpp
 ```
 
 ```
-readback.cpp:6:40: error: non-constant condition for static assertion
-include/stripseq/sequence.h:131:58: error: the value of 'blink' is not usable in a constant expression
-readback.cpp:5:26: note: 'blink' was not declared 'constexpr'
+readback.cpp:6:50: error: non-constant condition for static assertion
+include/stripseq/sequence.h:194:65: error: the value of 'blink' is not usable in a constant expression
+readback.cpp:5:22: note: 'blink' was not declared 'constexpr'
 ```
 
 Change `constinit const` to `constexpr` and it compiles. Then try `constinit const int n = 3; static_assert(n == 3);` — that one compiles too.
@@ -281,7 +281,7 @@ Change `constinit const` to `constexpr` and it compiles. Then try `constinit con
 #include <stripseq/sequence.h>
 using namespace stripseq;
 
-constexpr Sequence bad = SequenceBuilder{}.fade_to(colors::red, 0).build_const();
+constexpr auto bad = SequenceBuilder<1>{}.fade_to(colors::red, 0).build_const();
 ```
 
 ```sh
@@ -289,7 +289,7 @@ xcxx -c invalid.cpp
 ```
 
 ```
-include/stripseq/sequence.h:306:46: error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
+include/stripseq/sequence.h:364:46: error: call to non-'constexpr' function 'void stripseq::invalid_sequence::sequence_has_a_zero_duration_fade()'
 ```
 
 Change the `0` to `500` and it compiles. Then try each of the other mistakes — no steps, `.repeat(0)`, `.landing_color(…)` on an endless sequence — and read which function each one names.
@@ -306,8 +306,8 @@ Change the `0` to `500` and it compiles. Then try each of the other mistakes —
 using namespace stripseq;
 
 int main() {
-    const Sequence s = SequenceBuilder{}.fade_to(colors::red, 0).build_const();
-    return s.loop_duration_ms() == 0;
+    const auto s = SequenceBuilder<1>{}.fade_to(colors::red, 0).build_const();
+    return Sequence(s).loop_duration_ms() == 0;
 }
 ```
 
@@ -317,7 +317,7 @@ xcxx -c runtime.cpp
 
 With the header as it is, that is the same compile error as Exercise 4: `s` is not `constexpr`, but a call to a `consteval` function must be a constant expression wherever it appears.
 
-Now edit `include/stripseq/sequence.h` and change `consteval Sequence build_const()` to `constexpr Sequence build_const()`.
+Now edit `include/stripseq/sequence.h` and change `consteval SequenceBuf<N> build_const()` to `constexpr SequenceBuf<N> build_const()`.
 
 ```sh
 xcxx -O0 -c runtime.cpp && arm-none-eabi-nm -C runtime.o | grep invalid_sequence
@@ -352,8 +352,8 @@ Both compile. At `-O0` the object references all eight failure functions, becaus
 #ifdef ONE
 inline
 #endif
-constexpr stripseq::Sequence kBlink =
-    stripseq::SequenceBuilder{}.hold(stripseq::colors::red, 500).build_const();
+constexpr auto kBlink =
+    stripseq::SequenceBuilder<1>{}.hold(stripseq::colors::red, 500).build_const();
 const void* from_a();
 ```
 
@@ -405,15 +405,15 @@ xcxx -DONE -c ka.cpp && arm-none-eabi-nm -C ka.o | grep kBlink
 #include <stripseq/sequence.h>
 using namespace stripseq;
 
-Sequence make();
+SequenceBuf<1> make();
 
-const Sequence& constant() {
-    static const Sequence s = SequenceBuilder{}.hold(colors::red, 500).build_const();
+const SequenceBuf<1>& constant() {
+    static const auto s = SequenceBuilder<1>{}.hold(colors::red, 500).build_const();
     return s;
 }
 
-const Sequence& dynamic() {
-    static const Sequence s = make();
+const SequenceBuf<1>& dynamic() {
+    static const auto s = make();
     return s;
 }
 ```
@@ -445,6 +445,6 @@ An object with static storage gets its value either from the image — written t
 
 - **[`cross-compiling-guide.md`](cross-compiling-guide.md) §5–§6** — the object-file evidence this guide's exercises read, and the Exercise 4 `.init_array` that the library's own objects never contain.
 - **`include/stripseq/sequence.h`** — `SequenceBuilder::build_const()` and the `invalid_sequence` namespace above it, about forty lines that use §3–§4 in full.
-- **`tests/sequence.cpp`, "Compile time"** — a `constexpr Sequence` read back by `static_assert`, and `build()`'s verdict read inside a `static_assert` lambda.
+- **`tests/sequence.cpp`, "Compile time"** — a `constexpr` sequence read back by `static_assert`, and `build()`'s verdict read inside a `static_assert` lambda.
 - **[`testing-guide.md`](testing-guide.md) §7** — how the failure half of `build_const()` is tested, when the test is a file that must not compile.
 - **Zephyr's `kernel/init.c:239–307`** — `z_static_init_gnu()` and the place in `bg_thread_main()` where it runs, relative to every init level around it.

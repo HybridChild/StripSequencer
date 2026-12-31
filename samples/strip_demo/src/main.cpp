@@ -57,23 +57,23 @@ static constexpr uint8_t kBrightness = 64;
  * hold_forever and the frame loop stops: the frame count printed when the
  * button leaves a static stage is 1, or the hold fold is wrong. */
 
-static constexpr Sequence kRed = SequenceBuilder{}.hold(colors::red, 1000).build_const();
+static constexpr auto kRed = SequenceBuilder<1>{}.hold(colors::red, 1000).build_const();
 
 #if STRIPSEQ_WHITE_CHANNEL
 /* The white die alone: the one color update_rgb() would silently zero. */
-static constexpr Sequence kWhiteDie =
-    SequenceBuilder{}.hold(Color::rgbw(0, 0, 0, 65535), 1000).build_const();
+static constexpr auto kWhiteDie =
+    SequenceBuilder<1>{}.hold(Color::rgbw(0, 0, 0, 65535), 1000).build_const();
 #endif
 
-static constexpr Sequence kBlink =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+static constexpr auto kBlink =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
-static constexpr Sequence kComet = SequenceBuilder{}
+static constexpr auto kComet = SequenceBuilder<2>{}
     .hold(colors::rgbwhite, 50)
     .fade_to(colors::black, 450)
     .build_const();
 
-static constexpr Sequence kRainbow = SequenceBuilder{}
+static constexpr auto kRainbow = SequenceBuilder<6>{}
     .fade_to(Color::hsv(0x2AAA, 255, 255), 500)
     .fade_to(Color::hsv(0x5555, 255, 255), 500)
     .fade_to(Color::hsv(0x8000, 255, 255), 500)
@@ -82,7 +82,7 @@ static constexpr Sequence kRainbow = SequenceBuilder{}
     .fade_to(Color::hsv(0x0000, 255, 255), 500)
     .build_const();
 
-static void show_static(const Sequence& s) {
+static void show_static(Sequence s) {
     seq.load(s);
     seq.seek(0);
     strip.add(Segment(0, kPixels, seq));

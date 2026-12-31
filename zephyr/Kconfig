@@ -1,4 +1,4 @@
-# The three build-time knobs of include/stripseq/config.h, as Kconfig. The
+# The two build-time knobs of include/stripseq/config.h, as Kconfig. The
 # defaults here are config.h's own, so a Zephyr build with nothing set compiles
 # the same library as a host build with nothing set.
 
@@ -16,14 +16,6 @@ menuconfig STRIPSEQ
 	  application's choice and the library never sets a toolchain flag.
 
 if STRIPSEQ
-
-config STRIPSEQ_MAX_STEPS
-	int "Steps a sequence can hold"
-	default 8
-	range 1 255
-	help
-	  Sets the size of every Sequence. A Sequencer only refers to the
-	  sequence it plays, so its size does not depend on this.
 
 config STRIPSEQ_MAX_SEGMENTS
 	int "Segments a strip can hold"

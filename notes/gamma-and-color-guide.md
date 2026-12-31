@@ -289,7 +289,7 @@ tests/color.cpp:138: ERROR: CHECK( worst <= bound ) is NOT correct!
 TEST CASE:  hsv lands on the primaries at the sextant starts it can reach exactly
 tests/color.cpp:163: ERROR: CHECK( Color::hsv(0x8000, 255, 255) == Color::rgb(0, 65535, 65535) ) is NOT correct!
   values: CHECK( rgb(0, 65535, 65532) == rgb(0, 65535, 65535) )
-[doctest] test cases:     4 |     2 passed | 2 failed | 115 skipped
+[doctest] test cases:     4 |     2 passed | 2 failed | 105 skipped
 ```
 
 **Revert both edits.** Six sextants of 10923 hues are 65538 hues, two more than exist, so the last sextant is cut short and blue is still at 15 when the wheel wraps back to red: a jump of 15 where the sweep allows 7, once per revolution of a rainbow. Away from the seams every color is within a few steps of where it should be.
@@ -307,7 +307,7 @@ cmake --build build --target tests_default && ./build/tests_default -tc='to_byte
 ```
 
 ```
-[doctest] test cases:    5 |    2 passed |   3 failed | 114 skipped
+[doctest] test cases:    5 |    2 passed |   3 failed | 104 skipped
 [doctest] assertions: 1821 | 1040 passed | 781 failed |
 ```
 

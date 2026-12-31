@@ -80,8 +80,8 @@ static Sequencer seq;
 constinit static Strip strip(buffer);   // pixel count deduced from the buffer
 
 // Red 500 ms, off 500 ms, forever. Checked by the compiler, stored in flash.
-static constexpr Sequence kBlink =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+static constexpr auto kBlink =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
 int main() {
     seq.load(kBlink);
@@ -106,11 +106,10 @@ Give the segment a `pixel_delay` and the same sequence travels down the strip in
 
 ## Configuration
 
-Three build-time options, each an `#ifndef`-guarded macro in [`include/stripseq/config.h`](include/stripseq/config.h). Set them on the library target as `PUBLIC` definitions, so the library and every file that includes its headers agree, or through Kconfig under Zephyr.
+Two build-time options, each an `#ifndef`-guarded macro in [`include/stripseq/config.h`](include/stripseq/config.h). Set them on the library target as `PUBLIC` definitions, so the library and every file that includes its headers agree, or through Kconfig under Zephyr.
 
 | Macro | Kconfig | Default | Effect |
 | --- | --- | --- | --- |
-| `STRIPSEQ_MAX_STEPS` | `CONFIG_STRIPSEQ_MAX_STEPS` | `8` | Steps a sequence can hold. Sets the size of every `Sequence`. |
 | `STRIPSEQ_MAX_SEGMENTS` | `CONFIG_STRIPSEQ_MAX_SEGMENTS` | `4` | Segments a strip can hold. Sets the size of every `Strip`. |
 | `STRIPSEQ_WHITE_CHANNEL` | `CONFIG_STRIPSEQ_WHITE_CHANNEL` | `0` | `1` adds a fourth, white channel to every color and every pixel, for RGBW parts such as the SK6812. |
 
@@ -122,17 +121,17 @@ target_compile_definitions(stripseq PUBLIC STRIPSEQ_WHITE_CHANNEL=1)
 
 ## Footprint
 
-On a 32-bit target, at the default capacities:
+On a 32-bit target, at the default configuration:
 
 | Object | RGB | RGBW | Where it lives |
 | --- | --: | --: | --- |
-| `Sequence` | 116 B | 152 B | Flash, when built with `build_const()` |
-| `Sequencer` | 16 B | 16 B | RAM; it refers to its sequence rather than copying it |
+| A sequence of two steps | 44 B | 56 B | Flash, when built with `build_const()` |
+| `Sequencer` | 24 B | 24 B | RAM; it refers to its sequence rather than copying it |
 | `Segment` | 20 B | 20 B | Inside the strip, `STRIPSEQ_MAX_SEGMENTS` of them |
 | `Strip` | 92 B | 92 B | RAM; its segments, and where your buffer is |
 | Pixel buffer | 3 B per pixel | 4 B per pixel | Yours |
 
-A sequence grows by one step's size, 12 bytes or 16 in RGBW, for each step of `STRIPSEQ_MAX_STEPS`, and a strip by 20 bytes for each slot of `STRIPSEQ_MAX_SEGMENTS`. Nothing runs before `main()`: every table and every `constexpr` sequence is constant-initialised, and a `Strip` can be `constinit` at file scope.
+A sequence is stored at the size its own steps need, 12 bytes for each one or 16 in RGBW. A strip grows by 20 bytes for each slot of `STRIPSEQ_MAX_SEGMENTS`. Nothing runs before `main()`: every table and every `constexpr` sequence is constant-initialised, and a `Strip` can be `constinit` at file scope.
 
 ### Flash
 
@@ -140,12 +139,12 @@ The library's code and constants, linked into an application that calls every pa
 
 | Configuration | Cortex-M0 | Cortex-M4 |
 | --- | --: | --: |
-| RGB (the default) | 1938 B | 1840 B |
-| RGBW | 1982 B | 1900 B |
+| RGB (the default) | 1856 B | 1762 B |
+| RGBW | 1880 B | 1800 B |
 
-The white channel costs almost nothing in code. The constants are the 256-byte gamma table and one empty `Sequence`, which every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
+The white channel costs almost nothing in code. The constants are the 256-byte gamma table and the empty sequence every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
 
-On top of that come the compiler's run-time helpers: 294 B on a Cortex-M0, for the 32-bit division it has no instruction for and the builder's 64-bit duration check, and none at all on a Cortex-M4. The compiler also emits `memcpy` and `memset` for copying and clearing structures, 34 B on a Cortex-M0 and 44 B on a Cortex-M4 from newlib-nano. Nothing in the library divides in 64 bits. Building a sequence at run time adds about 200 B where `SequenceBuilder` is used; `build_const()` adds nothing. [`tools/footprint/`](tools/footprint/README.md) produces these figures, symbol by symbol, and [`reports/`](reports/) keeps them for each release.
+On top of that come the compiler's run-time helpers: 294 B on a Cortex-M0, for the 32-bit division it has no instruction for and the builder's 64-bit duration check, and none at all on a Cortex-M4. The compiler also emits `memcpy` and `memset` for copying and clearing structures, 34 B on a Cortex-M0 and 16 B on a Cortex-M4 from newlib-nano. Nothing in the library divides in 64 bits. Building sequences at run time adds about 200 B for each capacity `SequenceBuilder` is used with; `build_const()` adds nothing. [`tools/footprint/`](tools/footprint/README.md) produces these figures, symbol by symbol, and [`reports/`](reports/) keeps them for each release.
 
 ### Time per frame
 

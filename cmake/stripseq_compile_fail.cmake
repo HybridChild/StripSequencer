@@ -8,8 +8,9 @@
 #
 # Failing is not enough on its own. A probe broken for some unrelated reason --
 # a missing include, a typo -- fails too, and would pass silently. So each case
-# also names the function build_const() calls for its Error, and the compiler's
-# output must contain it. Case 0 is the control: the same probe, valid, which
+# also names what the compiler's output must contain: the function build_const()
+# calls for its Error, or for a mistake the types refuse, a word every compiler
+# uses for it. Case 0 is the control: the same probe, valid, which
 # must compile, so a probe that cannot compile at all is caught as well.
 #
 #   stripseq_check_build_const()      # once, from the tests block
@@ -35,13 +36,16 @@ function(stripseq_check_build_const)
     set(_cases
         "0:"
         "1:sequence_has_no_steps"
-        "2:sequence_has_more_steps_than_STRIPSEQ_MAX_STEPS"
+        "2:sequence_has_more_steps_than_its_capacity"
         "3:sequence_has_a_zero_duration_fade"
         "4:sequence_repeat_count_is_zero"
         "5:sequence_is_endless_but_has_a_landing_color"
         "6:sequence_is_endless_but_has_a_start_color"
         "7:sequence_is_longer_than_2_pow_29_ms"
-        "8:sequence_is_endless_but_its_loop_is_0_ms")
+        "8:sequence_is_endless_but_its_loop_is_0_ms"
+        "9:a sequence needs room for at least one step"
+        "10:narrow"
+        "11:deleted")
 
     # Compile only: the probe has no main(), and a link would add nothing.
     # Local to this function, so it reaches no other try_compile in the build.
@@ -84,8 +88,8 @@ function(stripseq_check_build_const)
                 "(probe ${_n}, expected ${_expect}).")
         elseif(NOT _output MATCHES "${_expect}")
             message(FATAL_ERROR
-                "build_const() probe ${_n} failed to compile, but not by "
-                "calling ${_expect}:\n${_output}")
+                "build_const() probe ${_n} failed to compile, but not over "
+                "\"${_expect}\":\n${_output}")
         endif()
     endforeach()
 
@@ -93,7 +97,7 @@ function(stripseq_check_build_const)
 endfunction()
 
 # The same shape for config.h's capacity check, which a variant cannot reach
-# either: every variant has to build. Each case defines one capacity; the ends
+# either: every variant has to build. Each case defines the capacity; the ends
 # of the range must compile, and a value past either end must fail with the
 # #error that names the macro.
 #
@@ -107,10 +111,6 @@ function(stripseq_check_config_range)
         ${STRIPSEQ_INCLUDE_DIR}/stripseq/config.h)
 
     set(_cases
-        "STRIPSEQ_MAX_STEPS=1:"
-        "STRIPSEQ_MAX_STEPS=255:"
-        "STRIPSEQ_MAX_STEPS=0:STRIPSEQ_MAX_STEPS must be 1..255"
-        "STRIPSEQ_MAX_STEPS=256:STRIPSEQ_MAX_STEPS must be 1..255"
         "STRIPSEQ_MAX_SEGMENTS=1:"
         "STRIPSEQ_MAX_SEGMENTS=255:"
         "STRIPSEQ_MAX_SEGMENTS=0:STRIPSEQ_MAX_SEGMENTS must be 1..255"
@@ -152,5 +152,5 @@ function(stripseq_check_config_range)
         endif()
     endforeach()
 
-    message(STATUS "config.h refuses every capacity outside 1..255")
+    message(STATUS "config.h refuses a segment capacity outside 1..255")
 endfunction()

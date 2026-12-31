@@ -20,16 +20,16 @@ It needs what [`scripts/cross-check.sh`](../../scripts/cross-check.sh) needs: `a
 
 ## How it is attributed
 
-By symbol, from the linked image's symbol table, rather than by the object file each section came from. An inline variable such as `stripseq::no_sequence` is emitted into every object that uses it, and the linker keeps whichever copy it reads first, which is usually the application's. Attributed by file it would be charged to the application. By name, it is the library's.
+By symbol, from the linked image's symbol table, rather than by the object file each section came from. An inline variable such as `stripseq::detail::empty_sequence` is emitted into every object that uses it, and the linker keeps whichever copy it reads first, which is usually the application's. Attributed by file it would be charged to the application. By name, it is the library's.
 
 | Column | What it counts |
 | --- | --- |
 | Library code | Functions in namespace `stripseq`. |
-| Library constants | Read-only objects in namespace `stripseq`: the 256-byte gamma table, and `no_sequence`, the empty sequence every `Sequencer` refers to until something is loaded, which is one full `Sequence`. |
-| Library RAM | Static data of the library's own. Zero: every byte of RAM the library uses is inside a `Sequence`, `Sequencer` or `Strip` the application declares. |
+| Library constants | Read-only objects in namespace `stripseq`: the 256-byte gamma table, and `detail::empty_sequence`, 20 or 24 bytes, which every `Sequencer` refers to until something is loaded. |
+| Library RAM | Static data of the library's own. Zero: every byte of RAM the library uses is inside a `SequenceBuf`, `Sequencer` or `Strip` the application declares. |
 | libgcc helpers | The compiler's run-time routines, for operations the core has no instruction for. None on a Cortex-M4. On a Cortex-M0, `__udivsi3` for 32-bit division and `__aeabi_lmul` for the builder's 64-bit duration check. |
-| memcpy, memset | From newlib-nano, emitted by the compiler for copying and clearing structures: in `Sequence::at`, the emptied slot in `Strip::remove`, the sequence the builder copies out. |
-| build() at run time | `SequenceBuilder` is header-only, so building a sequence at run time is compiled where the application does it. `app.cpp` does it in a function of its own so it can be counted. `build_const()` costs nothing here: it runs in the compiler. |
+| memcpy, memset | From newlib-nano, emitted by the compiler for copying and clearing structures: in `Sequence::at`, the emptied slot in `Strip::remove`, the sequence the builder copies out. Which of the two the compiler emits varies by core. |
+| build() at run time | `SequenceBuilder` is header-only, so building a sequence at run time is compiled where the application does it. `app.cpp` does it in a function of its own so it can be counted, for one capacity; each further one compiles it again. `build_const()` costs nothing here: it runs in the compiler. |
 
 The object sizes are read from the symbol table too: `app.cpp` declares one of each at file scope, under names the script looks for.
 

@@ -109,8 +109,8 @@ static bool all_pixels_alike() {
 /* The recipes, verbatim                                                    */
 /* ------------------------------------------------------------------------ */
 
-static constexpr Sequence kBlink =
-    SequenceBuilder{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
+static constexpr auto kBlink =
+    SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
 static void recipe_blink() {
     seq.load(kBlink);
@@ -118,7 +118,7 @@ static void recipe_blink() {
     strip.add(Segment(0, kPixels, seq));      // pixel_delay defaults to 0
 }
 
-static constexpr Sequence kBreathe = SequenceBuilder{}
+static constexpr auto kBreathe = SequenceBuilder<2>{}
     .fade_to(colors::rgbwhite, 1000, Transition::EaseInOut)
     .fade_to(colors::black,    1000, Transition::EaseInOut)
     .build_const();
@@ -129,7 +129,7 @@ static void recipe_breathe() {
     strip.add(Segment(0, kPixels, seq));
 }
 
-static constexpr Sequence kComet = SequenceBuilder{}
+static constexpr auto kComet = SequenceBuilder<2>{}
     .hold(colors::rgbwhite, 50)
     .fade_to(colors::black, 450)
     .build_const();
@@ -143,7 +143,7 @@ static void recipe_comet() {
     strip.add(s);
 }
 
-inline constexpr Sequence kRainbow = SequenceBuilder{}
+inline constexpr auto kRainbow = SequenceBuilder<6>{}
     .fade_to(Color::hsv(0x2AAA, 255, 255), 500)   // red   -> yellow
     .fade_to(Color::hsv(0x5555, 255, 255), 500)   //       -> green
     .fade_to(Color::hsv(0x8000, 255, 255), 500)   //       -> cyan
@@ -170,7 +170,7 @@ static void recipe_static_gradient() {
     strip.add(s);
 }
 
-static constexpr Sequence kWipe = SequenceBuilder{}
+static constexpr auto kWipe = SequenceBuilder<1>{}
     .start_color(colors::black)
     .fade_to(colors::green, 200)
     .landing_color(colors::green)
@@ -186,7 +186,7 @@ static void recipe_wipe() {
     strip.add(s);
 }
 
-static constexpr Sequence kProgress = SequenceBuilder{}
+static constexpr auto kProgress = SequenceBuilder<1>{}
     .start_color(colors::black)
     .fade_to(colors::red, 10)
     .landing_color(colors::red)
@@ -230,7 +230,7 @@ static int32_t scatter(uint16_t index, uint16_t /*count*/, int32_t span_q8) {
     return static_cast<int32_t>(hash(index) % static_cast<uint32_t>(span));
 }
 
-static constexpr Sequence kTwinkle = SequenceBuilder{}
+static constexpr auto kTwinkle = SequenceBuilder<2>{}
     .fade_to(colors::rgbwhite, 80)
     .fade_to(colors::black, 1900)
     .build_const();
@@ -248,7 +248,7 @@ static void recipe_twinkle() {
 static Sequencer breathe_seq;
 static Sequencer alert_seq;
 
-static constexpr Sequence kBackground = SequenceBuilder{}
+static constexpr auto kBackground = SequenceBuilder<2>{}
     .fade_to(colors::blue,  1500, Transition::EaseInOut)
     .fade_to(colors::black, 1500, Transition::EaseInOut)
     .build_const();
@@ -259,7 +259,7 @@ void start_background() {
     strip.add(Segment(0, kPixels, breathe_seq));    // first in the list, painted first
 }
 
-static constexpr Sequence kAlert = SequenceBuilder{}
+static constexpr auto kAlert = SequenceBuilder<2>{}
     .hold(colors::red,   120)
     .hold(colors::black, 120)
     .repeat(3)

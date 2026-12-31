@@ -65,13 +65,12 @@ concept wrapping_tick = requires(T t) { t %= t; } && T(-1) > T(0) && sizeof(T) <
 
 class Sequencer {
 public:
-    /* Refers to s, not a copy of it: playhead 0, not playing. s must outlive
-     * its use, as a segment's sequencer and the strip's buffer must, and a
-     * rebuild into it shows on the next render. A temporary would dangle by
-     * the end of the statement, so passing one does not compile. Unload with
-     * load(no_sequence). */
-    void load(const Sequence& s);
-    void load(const Sequence&&) = delete;
+    /* Playhead 0, not playing. A Sequence refers to its steps rather than
+     * holding them, so the SequenceBuf behind s must outlive its use, as a
+     * segment's sequencer and the strip's buffer must, and a rebuild into it
+     * shows on the next render. Passing build_const()'s result directly does
+     * not compile; see Sequence. Unload with load(no_sequence). */
+    void load(Sequence s);
 
     /* play:  the playhead follows the clock from wherever it stands.
      * pause: it stops following the clock and keeps its value.
@@ -89,7 +88,7 @@ public:
     /* What a segment calls at() on, once per pixel, with that pixel's own
      * staggered playhead. The sequencer cannot do the lookup itself: it knows
      * only the unstaggered playhead. */
-    const Sequence& sequence() const;
+    Sequence sequence() const;
 
     /* The sequencer's position at now_ms, unstaggered, narrowed to a range any
      * accepted stagger can be added to or taken from: [0, loop) for an endless
@@ -109,11 +108,10 @@ private:
     /* The one time the sequencer keeps, and playing_ says what it means:
      * playing, the clock reading at which the position is 0; otherwise, the
      * position itself. One field rather than one for each, so that neither can
-     * be left out of date. Widest first: on a 32-bit target the pointer before
-     * it would pad the sequencer from 16 bytes to 24. */
-    int64_t         anchor_ms_ = 0;
-    const Sequence* sequence_ = &no_sequence;   /* never null */
-    bool            playing_ = false;
+     * be left out of date. */
+    int64_t  anchor_ms_ = 0;
+    Sequence sequence_;            /* no_sequence until something is loaded */
+    bool     playing_ = false;
 };
 
 }  // namespace stripseq

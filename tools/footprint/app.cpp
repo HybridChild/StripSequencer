@@ -25,9 +25,9 @@ constinit static Strip strip(buffer);
 static Sequencer sequencer;
 static Sequencer overlay;
 static Segment   segment;
-static Sequence  built;
+static SequenceBuf<2> built;
 
-static constexpr Sequence kComet = SequenceBuilder{}
+static constexpr auto kComet = SequenceBuilder<2>{}
     .hold(colors::rgbwhite, 50)
     .fade_to(colors::black, 450)
     .build_const();
@@ -49,7 +49,7 @@ static Sample dimmed(int32_t playhead_ms, uint16_t, uint16_t) {
  * caller. In a function of its own, it is a line in the symbol table rather
  * than an invisible part of _start. */
 [[gnu::noinline]] static Error build_from_input() {
-    return SequenceBuilder{}
+    return SequenceBuilder<2>{}
         .fade_to(Color::hsv(input, 255, 255), input, Transition::EaseInOut)
         .hold(colors::red, input)
         .repeat(3)

@@ -102,13 +102,13 @@ Everything above tests what code does when it runs. Some promises are about what
 
 - **A test case** lives in a file that has to compile. A file containing the invalid sequence does not, so it cannot also be the file that checks the result.
 - **`static_assert`** asserts that a constant expression is true. The failure being tested *is* the expression not being a constant, which is a compile error, not a `false`.
-- **A `requires`-expression** looks like the answer and is not. It checks that an expression is well-formed, and `SequenceBuilder{}.fade_to(colors::red, 0).build_const()` is perfectly well-formed: it fails only when evaluated, and a `requires`-expression never evaluates. Both Clang and GCC report it as satisfied.
+- **A `requires`-expression** looks like the answer and is not. It checks that an expression is well-formed, and `SequenceBuilder<1>{}.fade_to(colors::red, 0).build_const()` is perfectly well-formed: it fails only when evaluated, and a `requires`-expression never evaluates. Both Clang and GCC report it as satisfied.
 
-So the test has to be a whole compiler run, observed from outside — and the thing that runs compilers is the build system. CMake's `try_compile` compiles a source file at configure time and reports two things: whether it compiled, and everything the compiler printed. `cmake/stripseq_compile_fail.cmake` uses it on one probe file, `tests/compile_fail/build_const.cpp`, which selects one sequence per case with `#if STRIPSEQ_PROBE == n`, and compiles it nine times. A second function in the same file applies the same pattern to `config.h`'s capacity range: its probe, `tests/compile_fail/config_range.cpp`, only includes `config.h`, and each case defines one capacity on the command line — the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build.
+So the test has to be a whole compiler run, observed from outside — and the thing that runs compilers is the build system. CMake's `try_compile` compiles a source file at configure time and reports two things: whether it compiled, and everything the compiler printed. `cmake/stripseq_compile_fail.cmake` uses it on one probe file, `tests/compile_fail/build_const.cpp`, which selects one mistake per case with `#if STRIPSEQ_PROBE == n`, and compiles it twelve times: the valid control, one sequence for each rule, and three mistakes the types themselves refuse. A second function in the same file applies the same pattern to the range `config.h` allows for the segment capacity: its probe, `tests/compile_fail/config_range.cpp`, only includes `config.h`, and each case defines the capacity on the command line — the two ends of the range must compile, and a value just past either end must fail with the `#error` that names the macro. No variant can reach that check, because every variant has to build.
 
 Four decisions in that file are the general lessons.
 
-**Failing is not enough; name the failure.** A probe that fails to compile proves nothing on its own, because it might have failed for an unrelated reason — a typo, a missing include, a header that moved, or a *different* rule firing first. So each case carries the name of the failure function its sequence should reach, and the compiler's output must contain that name. Because `build_const()` names each error after itself, this checks *which* error, not merely *an* error. §10 Exercise 5 shows the difference: with one rule removed, the probe for it still fails to compile — because another rule caught the same sequence — and only the name check notices.
+**Failing is not enough; name the failure.** A probe that fails to compile proves nothing on its own, because it might have failed for an unrelated reason — a typo, a missing include, a header that moved, or a *different* rule firing first. So each case carries the name of the failure function its sequence should reach, or for the types' own refusals a word from the diagnostic, and the compiler's output must contain it. Because `build_const()` names each error after itself, this checks *which* error, not merely *an* error. §10 Exercise 5 shows the difference: with one rule removed, the probe for it still fails to compile — because another rule caught the same sequence — and only the name check notices.
 
 **A positive control.** Case 0 is a valid sequence, through the same probe file with the same flags, and it must compile. Without it, a probe broken for every case — a wrong include path, a renamed header — would make every negative case pass, because every one of them would fail to compile.
 
@@ -278,9 +278,9 @@ cmake -S . -B build
 ```
 
 ```
-CMake Error at cmake/stripseq_compile_fail.cmake:86 (message):
-  build_const() probe 3 failed to compile, but not by calling
-  sequence_has_a_zero_duration_fade:
+CMake Error at cmake/stripseq_compile_fail.cmake:90 (message):
+  build_const() probe 3 failed to compile, but not over
+  "sequence_has_a_zero_duration_fade":
   ...
   note: non-constexpr function 'sequence_is_endless_but_its_loop_is_0_ms'
   cannot be used in a constant expression
@@ -310,7 +310,7 @@ cmake --build build
 
 ```
 [0/1] Re-running CMake...
-CMake Error at cmake/stripseq_compile_fail.cmake:82 (message):
+CMake Error at cmake/stripseq_compile_fail.cmake:86 (message):
   build_const() accepted an invalid sequence (probe 3, expected
   sequence_has_a_zero_duration_fade).
 ```
@@ -382,7 +382,7 @@ The first five each print the failing case names from the table in §8, then a s
 
 ```
 TEST CASE:  play while playing and pause while paused change nothing
-[doctest] test cases:    118 |    117 passed | 1 failed | 1 skipped
+[doctest] test cases:    108 |    107 passed | 1 failed | 1 skipped
 ```
 
 The sixth prints only the summary, with nothing failed. Before reverting it, work out why no test could fail: trace `pause()` twice in a row by hand, and look at what `position()` reads while `playing_` is false.
@@ -445,11 +445,11 @@ cmake --build build-ubsan --target tests_default && ./build-ubsan/tests_default 
 The ordinary build fails on Apple Silicon, and the failures say nothing about division:
 
 ```
-tests/sequencer.cpp:480: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NOT correct!
+tests/sequencer.cpp:482: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NOT correct!
   values: CHECK( 1 == 0 )
   logged: elapsed := 1
 
-tests/sequencer.cpp:480: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NOT correct!
+tests/sequencer.cpp:482: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NOT correct!
   values: CHECK( 999 == 0 )
   logged: elapsed := 999
 ```
@@ -460,10 +460,10 @@ tests/sequencer.cpp:480: ERROR: CHECK( seq.playhead(5000 + elapsed) == 0 ) is NO
 src/sequencer.cpp:41:49: runtime error: division by zero
 SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior src/sequencer.cpp:41:49
 ===============================================================================
-tests/sequencer.cpp:474:
+tests/sequencer.cpp:476:
 TEST CASE:  an empty sequence left playing does not divide by zero
 
-tests/sequencer.cpp:474: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
+tests/sequencer.cpp:476: FATAL ERROR: test case CRASHED: SIGABRT - Abort (abnormal termination) signal
 ```
 
 `-fno-sanitize-recover=all` makes the first report abort the process, which doctest reports as a crash in the case that was running. **Revert it**, rebuild `build-ubsan`, and the case passes there too. `build-ubsan` matches the `build*/` pattern, so it is ignored by git and removed by `scripts/clean.sh`.
@@ -517,7 +517,7 @@ cmake --build build --target tests_default && ./build/tests_default -tc='generat
 ```
 
 ```
-tests/fuzz.cpp:508: ERROR: hold_ms disagrees with the model
+tests/fuzz.cpp:514: ERROR: hold_ms disagrees with the model
   logged: seed 0, playhead 6069; replay with STRIPSEQ_FUZZ_SEED=0
 ```
 
@@ -547,7 +547,7 @@ cmake --build build --target tests_default && ./build/tests_default -tc='generat
 ```
 
 ```
-tests/fuzz.cpp:519: ERROR: CHECK( built * 3 >= iterations ) is NOT correct!
+tests/fuzz.cpp:525: ERROR: CHECK( built * 3 >= iterations ) is NOT correct!
   values: CHECK( 564 >= 20000 )
   logged: built := 188
 ```
@@ -585,7 +585,7 @@ A test framework and a test runner solve different problems, and the seam betwee
 - **[`build-variants-guide.md`](build-variants-guide.md)** — where the three binaries come from, and why the tests cannot be shared between them.
 - **[`dependencies-guide.md`](dependencies-guide.md)** — how `doctest::doctest` reaches the build in the first place, and where `doctest_discover_tests` is defined.
 - **`tests/layout.cpp`** — cases that check the build system rather than the code: that each variant's definitions reached the tests, that a knob a variant leaves unset has `config.h`'s documented default, and that a strip can be declared `constinit`.
-- **`cmake/stripseq_compile_fail.cmake` and `tests/compile_fail/build_const.cpp`** — §7 in full: about eighty lines of CMake and one probe file with nine cases, then the same pattern once more for `config.h`'s capacity range.
+- **`cmake/stripseq_compile_fail.cmake` and `tests/compile_fail/build_const.cpp`** — §7 in full: about eighty lines of CMake and one probe file with twelve cases, then the same pattern once more for `config.h`'s capacity range.
 - **[`constant-initialisation-guide.md`](constant-initialisation-guide.md) §4** — what the probes are testing: how `build_const()` turns an invalid sequence into a compile error that names it.
 - **`tests/cookbook.cpp`** — where the suite becomes an acceptance test: the eleven cookbook recipes, each with property assertions and a golden-frame hash.
 - **`tests/fuzz.cpp`** — §9 in full: the generator, the model, every property, and the seeded loop that drives them.

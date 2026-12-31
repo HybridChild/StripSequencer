@@ -125,13 +125,12 @@ if(STRIPSEQ_BUILD_TESTS)
     # is one of them -- called with no definitions at all, so that config.h's
     # #ifndef values are exercised *as* the defaults. Each of the others passes
     # only its deviations, for the same reason. The third is `tight`: the
-    # capacities are plain constants and do not need a variant for every
+    # segment capacity is a plain constant and does not need a variant for every
     # combination, but one cheap variant catches anything that quietly assumes
-    # 8 -- an off-by-one in the builder's capacity check, or a test with a
-    # hardcoded step count. Its values are the most the cookbook needs, Rainbow's
-    # six steps and the overlay's two segments, so the recipes run there exactly
-    # at capacity rather than not at all.
+    # 4, such as a test with a hardcoded segment count. Its value is the most
+    # the cookbook needs, the overlay's two segments, so the recipes run there
+    # exactly at capacity rather than not at all.
     stripseq_add_variant(default)
     stripseq_add_variant(rgbw   STRIPSEQ_WHITE_CHANNEL=1)
-    stripseq_add_variant(tight  STRIPSEQ_MAX_STEPS=6 STRIPSEQ_MAX_SEGMENTS=2)
+    stripseq_add_variant(tight  STRIPSEQ_MAX_SEGMENTS=2)
 endif()

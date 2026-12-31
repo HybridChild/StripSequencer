@@ -33,13 +33,13 @@ position = now - origin;
 
 Nothing accumulates, because nothing is added up: the answer depends only on the clock reading in hand. A late frame shows the right position late; a dropped frame is simply never asked about. Two calls in the same millisecond agree. And there is no update for any path to forget, because there is nothing to update.
 
-`Sequencer` derives. Its whole state is a pointer to the sequence it plays and two fields:
+`Sequencer` derives. Its whole state is a reference to the sequence it plays and two fields:
 
 ```cpp
-int64_t         anchor_ms_ = 0;   /* playing: the instant position 0 sits at;
-                                     not playing: the position itself */
-const Sequence* sequence_ = &no_sequence;   /* never null */
-bool            playing_ = false;
+int64_t  anchor_ms_ = 0;         /* playing: the instant position 0 sits at;
+                                    not playing: the position itself */
+Sequence sequence_;              /* no_sequence until something is loaded */
+bool     playing_ = false;
 ```
 
 While playing, `position(now)` derives the answer from `anchor_ms_`, which then holds the origin. While paused, there is nothing to derive from — the clock moves and the position must not — so `anchor_ms_` holds the position itself. §7 is about moving between the two. Everything before it is about the playing case, which is where the arithmetic lives.
@@ -364,23 +364,23 @@ cd "$REPO" && cmake --build build --target tests_default && ./build/tests_defaul
 ```
 TEST CASE:  a finite sequence left playing for 60 days stays on its landing color
 
-tests/sequencer.cpp:434: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
+tests/sequencer.cpp:436: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
   values: CHECK( rgb(0, 0, 0) == rgb(0, 65535, 0) )
   logged: day := 25
 
-tests/sequencer.cpp:435: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
+tests/sequencer.cpp:437: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
   values: CHECK( 1073741824 == 4294967295 )
   logged: day := 25
 
-tests/sequencer.cpp:434: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
+tests/sequencer.cpp:436: ERROR: CHECK( wipe.at(p).color == colors::green ) is NOT correct!
   values: CHECK( rgb(0, 0, 0) == rgb(0, 65535, 0) )
   logged: day := 49
 
-tests/sequencer.cpp:435: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
+tests/sequencer.cpp:437: ERROR: CHECK( wipe.at(p).hold_ms == hold_forever ) is NOT correct!
   values: CHECK( 61367096 == 4294967295 )
   logged: day := 49
 
-tests/sequencer.cpp:437: ERROR: CHECK( seq.playhead(777777 + 60 * ms_per_day) == limit_ms ) is NOT correct!
+tests/sequencer.cpp:439: ERROR: CHECK( seq.playhead(777777 + 60 * ms_per_day) == limit_ms ) is NOT correct!
   values: CHECK( 889032704 == 1073741824 )
 ```
 
@@ -401,13 +401,13 @@ cmake --build build --target tests_default && ./build/tests_default -tc='play wh
 ```
 TEST CASE:  play while playing and pause while paused change nothing
 
-tests/sequencer.cpp:283: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
+tests/sequencer.cpp:285: ERROR: CHECK( seq.playhead(1700) == 700 ) is NOT correct!
   values: CHECK( 1000 == 700 )
 
-tests/sequencer.cpp:284: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
+tests/sequencer.cpp:286: ERROR: CHECK( seq.playhead(2000) == 1000 ) is NOT correct!
   values: CHECK( 1300 == 1000 )
 
-tests/sequencer.cpp:287: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
+tests/sequencer.cpp:289: FATAL ERROR: REQUIRE( seq.playhead(2500) == 1500 ) is NOT correct!
   values: REQUIRE( 1800 == 1500 )
 ```
 
@@ -432,7 +432,7 @@ Back in the lab directory, a program that plays the Wipe recipe's sequence from 
 
 using namespace stripseq;
 
-constexpr Sequence wipe = SequenceBuilder{}
+constexpr auto wipe = SequenceBuilder<1>{}
                               .start_color(colors::black)
                               .fade_to(colors::green, 200)
                               .landing_color(colors::green)
@@ -487,8 +487,8 @@ c++ -std=c++20 -I"$REPO/include" -DPASS_THE_TICK -fsyntax-only tick.cpp
 tick.cpp:43:9: error: call to deleted member function 'play'
    43 |     seq.play(start);
       |     ~~~~^~~~
-.../include/stripseq/sequencer.h:79:37: note: candidate function [with T = unsigned int] has been explicitly deleted
-   79 |     template <wrapping_tick T> void play(T) = delete;
+.../include/stripseq/sequencer.h:84:37: note: candidate function [with T = unsigned int] has been explicitly deleted
+   84 |     template <wrapping_tick T> void play(T) = delete;
       |                                     ^
 ```
 
