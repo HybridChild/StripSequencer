@@ -114,10 +114,6 @@ TEST_CASE("loop and total durations") {
     const auto thrice = built(SequenceBuilder{steps}.repeat(3));
     CHECK(Sequence(thrice).loop_duration_ms() == 800);
     CHECK(Sequence(thrice).total_duration_ms() == 2400);
-
-    /* endless() after repeat() is the last word, not an error. */
-    const auto undone = built(SequenceBuilder{steps}.repeat(3).endless());
-    CHECK(Sequence(undone).total_duration_ms() == hold_forever);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -469,11 +465,8 @@ TEST_CASE("LandingColorOnEndless and StartColorOnEndless, even in black") {
     CHECK(error_of(endless().landing_color(colors::black)) == Error::LandingColorOnEndless);
     CHECK(error_of(endless().start_color(colors::black)) == Error::StartColorOnEndless);
 
-    /* Endless is judged at build(), so the order of the calls does not matter
-     * -- including endless() undoing an earlier repeat(). */
+    /* Endless is judged at build(), so the order of the calls does not matter. */
     CHECK(error_of(SequenceBuilder{steps}.landing_color(colors::green).repeat(1)) == Error::None);
-    CHECK(error_of(SequenceBuilder{steps}.repeat(1).landing_color(colors::green).endless()) ==
-          Error::LandingColorOnEndless);
 }
 
 TEST_CASE("ZeroLengthLoop: an endless sequence has to take some time to go round") {

@@ -75,7 +75,7 @@ extern "C" [[noreturn]] void _start() {
         if (strip.finished(overlay, clock_ms))
             strip.remove(overlay);
         output = strip.render(clock_ms);
-        output = strip.brightness() + overlay.playing();
+        output = overlay.playing();
         if (input) {
             sequencer.pause(clock_ms);
             sequencer.seek(input);
