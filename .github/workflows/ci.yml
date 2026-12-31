@@ -1,10 +1,15 @@
-# Every change ends green, and this is what says so.
+# Every change ends green, and this is what says so. What each check does, and
+# why, is in scripts/ci-local, which runs them all at a desk too. This file holds
+# only what a runner needs first.
 #
 # Two axes only. The variants are *not* a matrix axis: one configure produces
 # all three libraries and all three test binaries in the same tree, and
 # doctest_discover_tests registers every case under its variant's prefix, so a
 # matrix over variants would rebuild everything three times for the same
 # coverage and the same per-variant reporting.
+#
+# The runner's version is named, not `latest`, because it decides the compilers,
+# and README.md names those. Move both together.
 
 name: CI
 
@@ -14,118 +19,62 @@ on:
   pull_request:
 
 jobs:
-  # Every host build goes through the default preset, which leaves the compiler
-  # to CXX, so CI configures the tree the scripts and an IDE do and a preset
-  # that stops working fails here.
+  # No doctest package is installed on the runner, so this exercises the
+  # FetchContent fallback in CMakeLists.txt -- the path a developer with doctest
+  # installed never takes.
   host:
-    name: host (${{ matrix.compiler }})
-    runs-on: ubuntu-latest
+    name: host (${{ matrix.step }})
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
-        compiler: [gcc, clang]
+        step: [gcc, clang, gcc_sanitizers, clang_sanitizers]
     steps:
       - uses: actions/checkout@v7
 
       - name: Install ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      # No doctest package is installed on the runner, so this exercises the
-      # FetchContent fallback in CMakeLists.txt -- the path a developer with
-      # doctest installed never takes.
-      #
-      # Warnings are errors here and only here: a warning in a green build
-      # scrolls past unread, but one mid-edit at a desk should not stop the
-      # build. CMAKE_COMPILE_WARNING_AS_ERROR is CMake's own switch for this,
-      # so it reaches every target without the project naming a flag.
-      - name: Configure
-        env:
-          CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
-          CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
-        run: cmake --preset default -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build and test
+        run: ./scripts/ci-local ${{ matrix.step }}
 
-      - name: Build
-        run: cmake --build --preset default
-
-      # Three variants x every case, each reported under its own name.
-      - name: Test
-        run: ctest --preset default -j
-
-  # The host suite again, instrumented. UBSan is the one that matters: the
-  # stagger's signed arithmetic, a shift standing in for a divide, and the
-  # remainder of a negative playhead are all code that is correct only while it
-  # stays defined, and a test that passes on undefined behaviour proves nothing
-  # about the next compiler. ASan rides along for the cost of a flag.
-  sanitizers:
-    name: sanitizers (${{ matrix.compiler }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        compiler: [gcc, clang]
+  # The oldest CMake that CMakeLists.txt accepts. From PyPI, since no runner has
+  # one that old. The version is checked, because the runner's own CMake first on
+  # the PATH would pass just as well and show nothing.
+  oldest-cmake:
+    name: host (gcc, CMake 3.21)
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
 
-      # Given on the command line, never written into CMakeLists.txt: the
-      # library sets no toolchain flag, and a sanitizer is a property of this
-      # build, not of the project. CMAKE_CXX_FLAGS reaches the link line too,
-      # which is what pulls in the runtimes.
-      #
-      # -fno-sanitize-recover=all is what makes a report a failure. Without it
-      # UBSan prints, carries on, and the test passes; with it the process
-      # aborts and the case fails. ASan aborts on its own.
-      - name: Configure
-        env:
-          CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
-          CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
-        run: >
-          cmake --preset default
-          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined
-          -fno-sanitize-recover=all -fno-omit-frame-pointer"
-
-      - name: Build
-        run: cmake --build --preset default
-
-      # A run with no reports is also what an uninstrumented build looks like,
-      # so check the instrumentation is there before trusting the silence. The
-      # _abort spelling is the one -fno-sanitize-recover selects, so it proves
-      # both flags arrived.
-      - name: Check every variant is instrumented
+      - name: Install ninja and CMake 3.21
         run: |
-          for lib in build/libstripseq_*.a; do
-            grep -q __asan_init <(nm "$lib") || { echo "$lib: no ASan"; exit 1; }
-            grep -q '__ubsan_handle_.*_abort' <(nm "$lib") || { echo "$lib: no UBSan"; exit 1; }
-          done
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          pip install 'cmake==3.21.*'
+          cmake --version | grep -F 'version 3.21.'
 
-      - name: Test
-        run: ctest --preset default -j
+      - name: Build and test
+        run: ./scripts/ci-local gcc
 
   cross:
     name: freestanding cross-compile
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
       - name: Install toolchain
         run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi
 
-      # The library only: no tests, no link. Compiling for a Cortex-M4 and a
-      # Cortex-M0 with no hosted libc and Zephyr's two C++ headers, then checking
-      # each object's undefined symbols against an allowlist and its sections
-      # and symbols for run-time initialisation, is the signal -- see
-      # cmake/arm-none-eabi.cmake and the script.
       - name: Cross-compile the library
-        run: ./scripts/cross-check.sh
-
-      - name: Check the archive exists
-        run: arm-none-eabi-nm build-cross/libstripseq.a
+        run: ./scripts/ci-local cross
 
   zephyr:
     name: zephyr module and samples
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       ZEPHYR_WORKSPACE: ${{ github.workspace }}/../zephyr-ws
       # Named rather than registered: west sdk install registers the SDK in
@@ -186,4 +135,4 @@ jobs:
       # it lists; each sample.yaml says why its matrix is what it is. And the
       # code of FEATURES.md, whose section on Zephyr only compiles here.
       - name: Build the samples and the documents' code
-        run: ./scripts/twister.sh
+        run: ./scripts/ci-local zephyr

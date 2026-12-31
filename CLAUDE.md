@@ -47,6 +47,7 @@ scripts/build.sh && scripts/test.sh            # all three variants with the def
 scripts/build.sh gcc && scripts/test.sh gcc    # with GCC; on macOS, set STRIPSEQ_GCC_SUFFIX=-16 for Homebrew's
 scripts/cross-check.sh                         # bare-metal Cortex-M0 and M4
 scripts/twister.sh                             # Zephyr; ZEPHYR_WORKSPACE points it at a workspace
+scripts/ci-local                               # all of the above as CI runs it, and the sanitizers; or name the steps
 tools/footprint/footprint.sh                   # flash and object sizes
 ```
 

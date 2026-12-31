@@ -96,24 +96,11 @@
       "problemMatcher": []
     },
     {
-      // CLAUDE.md's "every change ends green", as one task: both compilers'
-      // three variants, the cross-check for both cores, and twister's build of
-      // every sample, as each sample.yaml lists it.
+      // CLAUDE.md's "every change ends green", as one task: every step that CI
+      // runs, the sanitizers included.
       "label": "everything green",
-      "dependsOrder": "sequence",
-      "dependsOn": [
-        "host: test",
-        "host: test (gcc)",
-        "cross-check",
-        "green: samples"
-      ],
-      "problemMatcher": []
-    },
-    {
-      "label": "green: samples",
       "type": "shell",
-      "command": "scripts/twister.sh",
-      "hide": true,
+      "command": "scripts/ci-local",
       "problemMatcher": { "base": "$gcc", "fileLocation": ["autoDetect", "${workspaceFolder}"] }
     }
   ],

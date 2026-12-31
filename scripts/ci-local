@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Run the checks that CI runs: every step, or only the ones named. CI calls this
+# too, a step or two per job, so what passes here is what passes there.
+#
+#   scripts/ci-local                     # everything
+#   scripts/ci-local gcc clang           # the host tests, a warning being an error
+#   scripts/ci-local gcc_sanitizers clang_sanitizers
+#   scripts/ci-local cross               # scripts/cross-check.sh
+#   scripts/ci-local zephyr              # scripts/twister.sh
+#
+# The host steps configure trees of their own, ./build-ci-<step>. ./build stays
+# as scripts/build.sh made it, where a warning in the middle of an edit does not
+# stop the build.
+#
+# On macOS, set STRIPSEQ_GCC_SUFFIX for the steps that use GCC, as
+# scripts/build.sh explains.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO"
+
+STEPS="gcc clang gcc_sanitizers clang_sanitizers cross zephyr"
+
+# host <tree> <gcc|clang> <cmake args...>: configure, build and test one tree.
+#
+# Through the default preset, so that a preset that stops working fails here.
+# One tree holds all three variants, and CTest reports each case under its own.
+host() {
+    local tree="$1" compiler="$2"
+    shift 2
+    local cxx=clang++
+    if [[ "$compiler" == gcc ]]; then
+        cxx="g++${STRIPSEQ_GCC_SUFFIX:-}"
+        if [[ "$(uname -s)" == Darwin && -z "${STRIPSEQ_GCC_SUFFIX:-}" ]]; then
+            echo "On macOS g++ is Apple clang; set STRIPSEQ_GCC_SUFFIX to name a real GCC, e.g. -16 for g++-16." >&2
+            return 1
+        fi
+    fi
+    cmake --preset default -B "$tree" -DCMAKE_CXX_COMPILER="$cxx" "$@"
+    cmake --build "$tree"
+}
+
+# The count is spelled out because a bare -j means "as many as there are cores"
+# only from CMake 3.29. Before that it takes the next argument as its number.
+run_tests() {
+    ctest --test-dir "$1" --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
+}
+
+# CMAKE_COMPILE_WARNING_AS_ERROR is CMake's own switch, so it reaches every
+# target without the project naming a flag. A CMake older than 3.24 ignores it.
+strict() {
+    host "build-ci-$1" "$1" -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+    run_tests "build-ci-$1"
+}
+
+# UBSan is the one that matters: the stagger's signed arithmetic, a shift
+# standing in for a divide, and the remainder of a negative playhead are all code
+# that is correct only while it stays defined, and a test that passes on
+# undefined behavior proves nothing about the next compiler. ASan rides along for
+# the cost of a flag.
+#
+# The flags are given here, never written into CMakeLists.txt: the library sets
+# no toolchain flag, and a sanitizer is a property of this build, not of the
+# project. CMAKE_CXX_FLAGS reaches the link line too, which is what pulls in the
+# runtimes.
+#
+# -fno-sanitize-recover=all is what makes a report a failure. Without it UBSan
+# prints, carries on, and the test passes; with it the process aborts and the
+# case fails. ASan aborts on its own.
+sanitized() {
+    local tree="build-ci-$1_sanitizers" lib
+    host "$tree" "$1" \
+        "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+
+    # A run with no reports is also what an uninstrumented build looks like, so
+    # check that the instrumentation is there before trusting the silence. The
+    # _abort spelling is the one -fno-sanitize-recover selects, so it proves that
+    # both flags arrived.
+    for lib in "$tree"/libstripseq_*.a; do
+        grep -q __asan_init <(nm "$lib") || { echo "$lib: no ASan" >&2; return 1; }
+        grep -q '__ubsan_handle_.*_abort' <(nm "$lib") || { echo "$lib: no UBSan" >&2; return 1; }
+    done
+    run_tests "$tree"
+}
+
+step_gcc()              { strict gcc; }
+step_clang()            { strict clang; }
+step_gcc_sanitizers()   { sanitized gcc; }
+step_clang_sanitizers() { sanitized clang; }
+step_cross()            { scripts/cross-check.sh; }
+step_zephyr()           { scripts/twister.sh; }
+
+# Checked before anything runs, so that a typo in the last name costs nothing.
+# shellcheck disable=SC2086
+[[ $# -gt 0 ]] || set -- $STEPS
+for step in "$@"; do
+    if [[ " $STEPS " != *" $step "* ]]; then
+        echo "No step '$step'. The steps are: $STEPS." >&2
+        exit 2
+    fi
+done
+
+for step in "$@"; do
+    echo "== $step"
+    # A command of its own, not the left of && or an if's condition: either would
+    # switch set -e off inside the step, and a failure there would be stepped over.
+    "step_$step"
+done
+
+echo "Passed: $*"
