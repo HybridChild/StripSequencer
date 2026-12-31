@@ -102,8 +102,8 @@ static int64_t fade() {
     return 500;
 }
 
-/* A head running down the strip: a few pixels fading, the rest on the
- * finished end of the loop. */
+/* Comets running down the strip, about two at once: most pixels are in a tail,
+ * fading, and the rest hold. */
 static int64_t comet() {
     below.load(kComet);
     below.play(0);
