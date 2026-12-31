@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build every sample on every board its sample.yaml names, in every scenario it
-# lists, and the code of docs/FEATURES.md, with Zephyr's twister, against the
-# shared Zephyr workspace (~/zephyr-workspace). This is Zephyr's half of "every
+# lists, tools/frame_cost and the code of docs/FEATURES.md, with Zephyr's twister,
+# against the shared Zephyr workspace (~/zephyr-workspace). This is Zephyr's half of "every
 # change ends green", and CI runs it as it stands.
 #
 #   scripts/twister.sh                   # the whole matrix, into ./build-twister
@@ -32,4 +32,4 @@ export ZEPHYR_BASE="$WORKSPACE/zephyr"
 
 # west finds its workspace from the current directory.
 cd "$WORKSPACE"
-exec west twister -T "$REPO/samples" -T "$REPO/tests/docs_on_zephyr" -G -b -O "$REPO/build-twister" --inline-logs "$@"
+exec west twister -T "$REPO/samples" -T "$REPO/tools/frame_cost" -T "$REPO/tests/docs_on_zephyr" -G -b -O "$REPO/build-twister" --inline-logs "$@"

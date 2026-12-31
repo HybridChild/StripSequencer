@@ -58,6 +58,6 @@ export ZEPHYR_BASE="$WORKSPACE/zephyr"
 cd "$WORKSPACE"
 # ${a[@]+"${a[@]}"} rather than "${a[@]}": macOS ships bash 3.2, where an
 # empty array under set -u is an error rather than nothing.
-exec west build -p "$PRISTINE" -b "$BOARD" -s "$REPO/samples/$SAMPLE" -d "$BUILD_DIR" \
+exec west build -p "$PRISTINE" -b "$BOARD" -s "$SAMPLE_DIR" -d "$BUILD_DIR" \
     ${WEST_ARGS[@]+"${WEST_ARGS[@]}"} \
     -- -DCONFIG_STRIPSEQ_WHITE_CHANNEL="$WHITE" ${CMAKE_ARGS[@]+"${CMAKE_ARGS[@]}"}

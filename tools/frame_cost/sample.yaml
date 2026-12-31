@@ -1,0 +1,23 @@
+# What twister builds of this tool; see strip_demo's sample.yaml for how it is
+# run.
+#
+# Build only, though it prints its figures to the console: they are measurements
+# to read, not a pass or a fail.
+#
+# The two boards that the reports in reports/ come from, which are also the two
+# ways of counting cycles: with the DWT unit, and without one. One channel
+# configuration, since there is no adapter here for the setting to change.
+sample:
+  name: frame_cost
+  description: Cycles per Strip::render() on a board
+common:
+  build_only: true
+  tags: stripseq
+  platform_allow:
+    - nucleo_h753zi
+    - nucleo_f072rb
+  integration_platforms:
+    - nucleo_h753zi
+    - nucleo_f072rb
+tests:
+  tool.stripseq.frame_cost: {}
