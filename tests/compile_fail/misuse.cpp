@@ -34,5 +34,12 @@ void probe() {
 #elif STRIPSEQ_PROBE == 5
     Strip other(buffer);
     other = strip;
+#elif STRIPSEQ_PROBE == 6       /* reads as full red and shows black */
+#if STRIPSEQ_WHITE_CHANNEL
+    const Color red{255, 0, 0, 0};
+#else
+    const Color red{255, 0, 0};
+#endif
+    static_cast<void>(red);
 #endif
 }

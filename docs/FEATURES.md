@@ -153,7 +153,7 @@ constexpr Color teal  = Color::hsv(0x7000, 255, 200);       // hue, saturation, 
 constexpr Color blend = Color::lerp(amber, deep, 32768);    // halfway; 0 = amber, 65535 = deep
 ```
 
-Every factory is `constexpr`, so a palette is built at compile time and lives in flash. A color is always made through one of them, never as `Color{…}`: the brace form compiles in both builds and means something different in each.
+Every factory is `constexpr`, so a palette is built at compile time and lives in flash. They are also the only way to make one, apart from `Color{}`, which is black. `Color{255, 0, 0}` does not compile: it reads as full red, and at sixteen bits a channel it would show black.
 
 ### HSV
 
