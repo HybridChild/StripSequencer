@@ -127,7 +127,7 @@ static void show_rainbow(Canvas& c, int64_t now) {
     c.seq.load(kRainbow);
     c.seq.play(now);
     Segment s(0, kPixels, c.seq);
-    s.set_pixel_delay_q8(spread(3000, kPixels));
+    s.spread(3000);
     c.strip.add(s);
 }
 
@@ -135,7 +135,7 @@ static void show_gradient(Canvas& c, int64_t) {
     c.seq.load(kRainbow);
     c.seq.seek(0);
     Segment s(0, kPixels, c.seq);
-    s.set_pixel_delay_q8(spread(3000, kPixels));
+    s.spread(3000);
     c.strip.add(s);
 }
 
@@ -197,7 +197,7 @@ static void show_halves(Canvas& c, int64_t now) {
     c.seq_b.play(now);
     c.strip.add(Segment(0, kLeft, c.seq));
     Segment right(kLeft, kRight, c.seq_b);
-    right.set_pixel_delay_q8(spread(3000, kRight));
+    right.spread(3000);
     c.strip.add(right);
 }
 

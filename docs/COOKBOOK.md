@@ -236,7 +236,7 @@ seq.load(kRainbow);
 seq.play(now());
 
 Segment s(0, kPixels, seq);
-s.set_pixel_delay_q8(spread(3000, kPixels));   // the whole wheel across the segment
+s.spread(3000);               // the whole wheel across the segment
 strip.add(s);
 ```
 
@@ -247,7 +247,7 @@ seq.load(kRainbow);
 seq.seek(0);                  // seeked, never played: the playhead does not move
 
 Segment s(0, kPixels, seq);
-s.set_pixel_delay_q8(spread(3000, kPixels));
+s.spread(3000);
 strip.add(s);
 ```
 

@@ -17,45 +17,45 @@ namespace stripseq {
 
 namespace {
 
-/* The largest whole-millisecond delay that can be stored in 1/256 ms. */
-constexpr int32_t max_delay_ms = INT32_MAX / 256;
+/* The furthest a pixel can lag. The pixel loop multiplies in int32_t, in
+ * 1/256 ms, and the setters clamp so that it needs no test of its own. */
+constexpr int32_t max_lag_ms = INT32_MAX / 256;
+
+constexpr int32_t clamp(int32_t value, int32_t most) {
+    return value > most ? most : value < -most ? -most : value;
+}
 
 }  // namespace
 
 Segment::Segment(uint16_t first, uint16_t count, Sequencer& seq)
     : first_(first), count_(count), sequencer_(&seq) {}
 
-bool Segment::set_pixel_delay(int32_t ms) {
-    /* Refused before the multiply, whatever the count: a delay that cannot be
-     * stored cannot be anything's parameter, even a one-pixel segment's. */
-    if (ms > max_delay_ms || ms < -max_delay_ms)
-        return false;
-    return set_pixel_delay_q8(ms * 256);
+void Segment::set_pixel_delay(int32_t ms) {
+    /* The limit is max_lag_ms / span, and this is that same number for every
+     * span. Never write it the plain way: where GCC 13 can see that neither
+     * side of an unsigned division reaches 2^31, it also declares the signed
+     * helper, __aeabi_idiv, and on a Cortex-M0 the linker pulls that in whether
+     * or not anything calls it. */
+    const uint32_t span = count_ > 1 ? count_ - 1u : 1u;
+    const auto most = static_cast<int32_t>((UINT32_MAX / span) >> 9);
+    delay_q8_ = clamp(ms, most) * 256;
 }
 
-bool Segment::set_pixel_delay_q8(int32_t ms_q8) {
-    /* Checked once here so the pixel loop can multiply in int32_t without a
-     * test of its own: |ms_q8| * span must not pass INT32_MAX. Magnitude
-     * negated in uint32_t, so INT32_MIN is no special case, and a one-pixel
-     * segment, with no span, accepts any delay.
+void Segment::spread(int32_t total_ms) {
+    if (count_ == 0)
+        return;   /* no pixel to give a share to */
+
+    /* Rounded to nearest, which can add half a unit for each pixel. Clamping
+     * the total is still enough to keep the furthest lag inside int32_t: the
+     * last pixel lags by one share less than the total, and at the clamp a
+     * share is at least 32,768 units, against at most 32,767 of rounding.
      *
-     * The product is taken in two 16-bit halves of the magnitude, so it
-     * stays in 32 bits with no 64-bit multiply, and every partial product
-     * fits: span is under 2^16 and each half at most 2^16 - 1. Never ask it
-     * as INT32_MAX / span instead. Besides costing a library call on a
-     * Cortex-M0, GCC 13 then also declares __aeabi_idiv for the unsigned
-     * division of a divisor it can bound, and the linker pulls in an
-     * undefined symbol whether or not anything calls it. */
-    const uint32_t span = count_ > 0 ? count_ - 1u : 0u;
-    const uint32_t magnitude = ms_q8 < 0 ? 0u - static_cast<uint32_t>(ms_q8)
-                                         : static_cast<uint32_t>(ms_q8);
-    const uint32_t high = (magnitude >> 16) * span;
-    if (high > (static_cast<uint32_t>(INT32_MAX) >> 16))
-        return false;
-    if ((magnitude & 0xFFFFu) * span > static_cast<uint32_t>(INT32_MAX) - (high << 16))
-        return false;
-    delay_q8_ = ms_q8;
-    return true;
+     * The sum can pass 2^31, which is what keeps this division clear of the
+     * trap in set_pixel_delay(). */
+    const int32_t total = clamp(total_ms, max_lag_ms);
+    const auto magnitude = static_cast<uint32_t>(total < 0 ? -total : total);
+    const auto share = static_cast<int32_t>((magnitude * 256 + count_ / 2u) / count_);
+    delay_q8_ = total < 0 ? -share : share;
 }
 
 void Segment::set_color_fn(ColorFn fn) { color_fn_ = fn; }
@@ -87,8 +87,8 @@ Sample Segment::sample(int32_t playhead_ms, uint16_t index) const {
      * from that end, and downwards. Both factors are then negative, and the
      * product is the one the positive delay gives the mirrored pixel.
      *
-     * The setters keep the product within INT32_MAX, so a pixel lags by less
-     * than 2^23 ms and never looks ahead. Sequencer::playhead() leaves room for
+     * The setters keep the product within INT32_MAX, so a pixel lags by at most
+     * max_lag_ms and never looks ahead. Sequencer::playhead() leaves room for
      * that much below what it returns, so the subtraction cannot overflow. */
     const int32_t from_leader = delay_q8_ < 0 ? int32_t{index} - (int32_t{count_} - 1)
                                               : int32_t{index};
