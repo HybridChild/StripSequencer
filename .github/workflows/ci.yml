@@ -76,10 +76,12 @@ jobs:
     name: zephyr module and samples
     runs-on: ubuntu-26.04
     env:
-      ZEPHYR_WORKSPACE: ${{ github.workspace }}/../zephyr-ws
+      # Beside the checkout, but never through `..`: the cache action refuses
+      # such a path with only a warning, so nothing is saved and the job passes.
+      ZEPHYR_WORKSPACE: ${{ github.workspace }}-zephyr-ws
       # Named rather than registered: west sdk install registers the SDK in
       # ~/.cmake, which a cache restore does not bring back.
-      ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}/../zephyr-sdk
+      ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}-zephyr-sdk
     steps:
       - uses: actions/checkout@v7
 
