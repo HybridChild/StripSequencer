@@ -27,7 +27,7 @@ void Strip::remove(const Sequencer& seq) {
     count_ = kept;
 }
 
-void Strip::clear() { count_ = 0; }
+void Strip::remove_all() { count_ = 0; }
 
 bool Strip::finished(const Sequencer& seq, int64_t now_ms) const {
     bool any = false;

@@ -345,7 +345,7 @@ constinit static Strip strip(buffer);
 
 `add(segment)` copies the segment onto the end of the list, and returns `false` if the list is full. Up to `STRIPSEQ_MAX_SEGMENTS` segments, four by default, fit on one strip. A segment that runs past the end of the strip is clipped to it.
 
-A segment on the strip is known by the sequencer that drives it, which your code already has a name for. `remove(seq)` takes out every segment `seq` drives and leaves the rest in order; if there are none, it does nothing. `clear()` takes out every segment, which is how an application switching animations starts the next one from an empty list; the brightness stays as it was.
+A segment on the strip is known by the sequencer that drives it, which your code already has a name for. `remove(seq)` takes out every segment `seq` drives and leaves the rest in order; if there are none, it does nothing. `remove_all()` takes out every segment, which is how an application switching animations starts the next one from an empty list; the brightness stays as it was.
 
 The list is paint order. Later segments paint over earlier ones wherever they overlap, opaquely, so the usual arrangement is a background across the whole strip first and smaller or temporary segments after it. The [alert recipe](COOKBOOK.md#the-recipes) paints three red flashes over a running breathe, and when the flashes are removed the breathe is still there, exactly where it would have been.
 

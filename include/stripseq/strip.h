@@ -77,10 +77,10 @@ public:
     void remove(const Sequencer& seq);
 
     /* Removes every segment, which is how an application switching from one
-     * animation to the next starts from an empty list. Only the list: the
-     * brightness and the buffer are the strip's, not an animation's, and stay
-     * as they are. */
-    void clear();
+     * animation to the next starts from an empty list. The brightness is the
+     * strip's, not an animation's, and stays. The buffer changes at the next
+     * render(), as after any control call. */
+    void remove_all();
 
     /* True when seq is playing a finite sequence and no pixel it drives here
      * will change again: every pixel's lookup, or its ColorFn, reports

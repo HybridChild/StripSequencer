@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Sequencer::sequence()` returns a `Sequence` by value.
 - **A segment on a strip is known by its sequencer.** `Strip::remove(seq)` takes out every segment `seq` drives, and `Strip::finished(seq, now)` says whether they are done, so an overlay can end over an animation that stays. They replace `segment()`, `segment_count()`, `remove(index)`, `drop_finished()`, `Segment::drives()` and `Segment::finished()`. In the frame loop, write `if (strip.finished(seq, now)) strip.remove(seq);` for each overlay that should go. To change a segment, remove it and add another.
 - `Strip::add()` clips a segment that runs past the end of the strip rather than refusing it, and returns `false` only when the list is full.
+- `Strip::clear()` is now `Strip::remove_all()`, since it empties the list and leaves the LEDs as they are until the next `render()`.
 
 ### Added
 

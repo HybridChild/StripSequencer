@@ -48,7 +48,7 @@ classDiagram
 
 Every call into the library is one of two kinds, and keeping them apart is most of what there is to understanding the API.
 
-- **Control calls** say what the strip should show: `load`, `play`, `pause` and `seek` on a sequencer, the setters on a segment, and `add`, `remove`, `clear` and `set_brightness` on the strip. They are made when something in the application changes — at start-up, when an alert fires, when a progress value moves. None of them touches the buffer, and none of them sets anything running: `play()` stores one number and returns.
+- **Control calls** say what the strip should show: `load`, `play`, `pause` and `seek` on a sequencer, the setters on a segment, and `add`, `remove`, `remove_all` and `set_brightness` on the strip. They are made when something in the application changes — at start-up, when an alert fires, when a progress value moves. None of them touches the buffer, and none of them sets anything running: `play()` stores one number and returns.
 - **The frame call** is `render(now)`. It works out what every pixel looks like at `now`, writes the buffer, and returns how long until anything changes. Calling it twice with the same `now` produces the same buffer.
 
 One control call usually belongs in the frame loop, just before `render`: removing an overlay that has run its course. `strip.finished(seq, now)` says whether everything a sequencer drives has come to rest, and the strip never acts on it, because a [wipe](#the-recipes) that has finished is meant to stay and an [alert](#the-recipes) is not.

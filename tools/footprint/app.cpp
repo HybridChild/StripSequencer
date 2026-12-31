@@ -86,7 +86,7 @@ extern "C" [[noreturn]] void _start() {
             sequencer.pause(clock_ms);
             sequencer.seek(input);
         } else {
-            strip.clear();
+            strip.remove_all();
         }
     }
 }
