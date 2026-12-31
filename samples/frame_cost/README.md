@@ -16,7 +16,7 @@ scripts/console.sh                                  # then reset the board to se
 
 The cycle counter is the Cortex-M's DWT unit, read through Zephyr's timing API ([`CONFIG_TIMING_FUNCTIONS`](prj.conf)). It counts the core's own clock, so every flash wait state and cache miss is in the figure. Each scenario renders one fixed instant 101 times with interrupts locked around each call, and the cost of reading the counter is subtracted. The first call is reported on its own. Of the other hundred, the least and the most are reported.
 
-The image is built at Zephyr's default `-Os`, with the instruction and data caches on, as an application on this board would be. That makes these figures a best case for the library: a 480 MHz Cortex-M7 with caches, running code it has just run. A core with no divide instruction, such as a Cortex-M0, calls a library routine for every division a pixel needs, and will take more.
+The image is built at Zephyr's default `-Os`, with the instruction and data caches on, as an application on this board would be. That makes these figures a best case for the library: a 480 MHz Cortex-M7 with caches, running code it has just run. They say nothing about a core without caches or a divide instruction, such as a Cortex-M0.
 
 | Scenario | What every pixel does |
 | --- | --- |

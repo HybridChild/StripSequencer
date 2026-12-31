@@ -1,36 +1,27 @@
 # StripSequencer
 
-A C++20 library for animating WS2812-style addressable LED strips on microcontrollers, with no heap, no exceptions, no RTTI and no floating point.
+A C++20 library that animates addressable LED strips, such as the WS2812, on microcontrollers.
 
 [![CI](https://github.com/HybridChild/StripSequencer/actions/workflows/ci.yml/badge.svg)](https://github.com/HybridChild/StripSequencer/actions/workflows/ci.yml)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)](https://github.com/HybridChild/StripSequencer)
 [![Zephyr module](https://img.shields.io/badge/Zephyr-module-blueviolet)](zephyr/module.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 
----
-
 ## Overview
 
-You describe an animation once, as a list of colors and durations. The library works out what every pixel should be at any moment, writes those colors into a buffer you own, and tells you when to come back. Pushing the buffer to the hardware is your driver's job.
+You describe an animation once, as a list of colors and how long each takes. **StripSequencer** works out what every pixel shows at any moment, writes it into a buffer you own, and tells you how long until it changes. Your driver sends the buffer to the strip.
 
-It is a standalone CMake library with no knowledge of any operating system, and the same repository is a Zephyr module. It never touches hardware, never reads a clock and never allocates, which is what makes the same code testable on a laptop and runnable on bare metal.
+- **One mechanism makes the common effects.** Every pixel shows the same description, and each can lag the one before it by a fixed time. With different numbers that is a blink, a comet, a rainbow, a wipe or a progress bar. For anything else, [a function of yours](docs/FEATURES.md#drawing-with-a-function) picks the colors.
+- **It never drifts.** Colors are looked up from the time itself, so a frame that comes late shows what belongs there now, and animations that start together stay together.
+- **The device can sleep.** `render()` returns how long the picture stays as it is: draw again at your frame rate, after exactly *n* ms, or not until your code changes something.
+- **Animations can overlap.** Lay an alert over a background, and when the alert goes, the background is where it would have been without it.
+- **A mistake in an animation is a compile error** that names the mistake. One built from user input returns an error instead, and nothing after that can fail.
 
-**Key features:**
-
-- **One mechanism, not a catalogue of effects.** A sequence is a stateless lookup table indexed by a playhead, and every pixel of a segment reads it a fixed `pixel_delay` behind its neighbour. Blink, breathe, comet, rainbow, static gradient, wipe and progress bar all come out of that one expression with different numbers.
-- **No per-pixel state, ever.** Nothing in the library scales with strip length except the pixel buffer you were allocating anyway.
-- **Drift-free.** Colors are looked up at the real current time, so a late frame shows where the animation is now rather than where it was meant to be: delays never accumulate, and animations started together stay together.
-- **Exact sleep hints.** `render()` returns how long until any pixel changes: come back at frame rate, after exactly *n* ms, or never. A strip holding a steady color sleeps for the whole hold.
-- **Overlapping segments.** Paint a background across the whole strip and an alert over it; remove the alert and the background is still running, exactly where it would have been.
-- **One plug-in point.** Give a segment a function to draw with in place of its sequence, and keep the stagger, overlap, brightness, gamma and the sleep hint working.
-- **RGBW as a build option.** A fourth channel that fades and eases like the other three, and is never derived from them.
-- **Gamma and brightness** applied once, in the conversion to the 8-bit buffer.
-- **No floating point anywhere**, not even at compile time: integer math is bit-exact across compilers, and nothing pulls in soft-float on a Cortex-M0.
-- **Sequences checked at compile time.** A malformed sequence known at compile time is a compile error naming what is wrong; one built from user input reports an error instead.
+It uses no heap, no exceptions, no RTTI and no floating point. It touches no hardware and reads no clock, so an animation can be tested on a laptop. The same repository is a CMake library for any platform and a Zephyr module. Strips with a white LED in every pixel are [a build option](#configuration), and [DESIGN.md](docs/DESIGN.md#non-goals) says what is left out and why.
 
 ## Quick start
 
-### Add it to a CMake project
+### In a CMake project
 
 ```cmake
 include(FetchContent)
@@ -42,9 +33,9 @@ FetchContent_MakeAvailable(StripSequencer)
 target_link_libraries(app PRIVATE StripSequencer::stripseq)
 ```
 
-`add_subdirectory()` on a checkout works the same way. The library asks for C++20 as a compile feature and sets no other compiler flag, and its tests are built only when it is the top-level project.
+`add_subdirectory()` on a checkout works too. The library asks for C++20 and sets no compiler flags.
 
-### Or as a Zephyr module
+### In a Zephyr application
 
 Add the repository to your `west.yml`:
 
@@ -56,15 +47,16 @@ Add the repository to your `west.yml`:
   path: modules/lib/stripseq
 ```
 
-or point `ZEPHYR_EXTRA_MODULES` at a checkout as [`samples/strip_demo/CMakeLists.txt`](samples/strip_demo/CMakeLists.txt) does. Then in `prj.conf`:
+Then in `prj.conf`:
 
 ```ini
 CONFIG_CPP=y
 CONFIG_STD_CPP20=y
 CONFIG_STRIPSEQ=y
+CONFIG_LED_STRIP=y
 ```
 
-Zephyr's default minimal C++ library is enough: the core includes only `<cstdint>` and `<cstddef>`. The module also carries `<stripseq/zephyr/led_strip.h>`, which needs `CONFIG_LED_STRIP=y` and hands a rendered frame to a `led_strip` driver in the order its devicetree `color-mapping` names; [FEATURES.md](docs/FEATURES.md#on-zephyr) shows the frame loop around it.
+Zephyr's default minimal C++ library is enough. The module also hands the buffer to Zephyr's `led_strip` driver, and [FEATURES.md](docs/FEATURES.md#on-zephyr) has the frame loop.
 
 ### Blink
 
@@ -75,119 +67,95 @@ using namespace stripseq;
 
 static constexpr uint16_t kPixels = 30;
 
-static uint8_t   buffer[kPixels * Strip::bytes_per_pixel];   // yours, not the library's
+static uint8_t   buffer[kPixels * Strip::bytes_per_pixel];
 static Sequencer seq;
-constinit static Strip strip(buffer);   // pixel count deduced from the buffer
+constinit static Strip strip(buffer);   // takes the number of pixels from the buffer
 
-// Red 500 ms, off 500 ms, forever. Checked by the compiler, stored in flash.
+// Red for 500 ms and dark for 500 ms, over and over. Checked by the compiler, stored in flash.
 static constexpr auto kBlink =
     SequenceBuilder<2>{}.hold(colors::red, 500).hold(colors::black, 500).build_const();
 
 int main() {
     seq.load(kBlink);
     seq.play(now());                        // your 64-bit millisecond clock
-    strip.add(Segment(0, kPixels, seq));    // every pixel, no stagger
+    strip.add(Segment(0, kPixels, seq));    // on every pixel
 
     for (;;) {
         const uint32_t hold = strip.render(now());
-        send_to_strip(buffer, sizeof buffer);   // your driver, reordering R, G, B for the chip
+        send_to_strip(buffer, sizeof buffer);   // your driver, in the byte order of the chip
 
         if (hold == hold_forever)
-            wait_for_event();                   // nothing will change until your code changes it
+            wait_for_event();                   // nothing changes until your code changes it
         else
-            sleep_ms(hold != 0 ? hold : 16);    // 0 means mid-fade: frame rate
+            sleep_ms(hold != 0 ? hold : 16);    // 0 means a fade: about 60 Hz
     }
 }
 ```
 
-The hold `render()` returns assumes nothing else changes in the meantime. After a control call such as `play()` or `add()`, render again rather than waiting out the hold, so a loop that sleeps on it needs a way to be woken.
+`now()`, `send_to_strip()`, `wait_for_event()` and `sleep_ms()` stand for your platform's own.
 
-Give the segment a `pixel_delay` and the same sequence travels down the strip instead of flashing all at once. [FEATURES.md](docs/FEATURES.md#recipes) has recipes for this and the other common effects, and [the frame loop for Zephyr](docs/FEATURES.md#on-zephyr), with `k_work_reschedule()` in place of the sleep.
+After a call that changes something, such as `play()` or `add()`, render again and do not wait out the last hold. A loop that sleeps therefore needs a way to be woken.
+
+Give the segment a [`pixel_delay`](docs/FEATURES.md#segments-and-pixel_delay), and the same red travels down the strip. The other common effects are among the [recipes](docs/FEATURES.md#recipes).
 
 ## Configuration
 
-Two build-time options, each an `#ifndef`-guarded macro in [`include/stripseq/config.h`](include/stripseq/config.h). Set them on the library target as `PUBLIC` definitions, so the library and every file that includes its headers agree, or through Kconfig under Zephyr.
-
-| Macro | Kconfig | Default | Effect |
+| CMake | Kconfig | Default | What it sets |
 | --- | --- | --- | --- |
-| `STRIPSEQ_MAX_SEGMENTS` | `CONFIG_STRIPSEQ_MAX_SEGMENTS` | `4` | Segments a strip can hold, 1 to 255, written as a plain number. Sets the size of every `Strip`. |
-| `STRIPSEQ_WHITE_CHANNEL` | `CONFIG_STRIPSEQ_WHITE_CHANNEL` | `0` | `1` adds a fourth, white channel to every color and every pixel, for RGBW parts such as the SK6812. |
+| `STRIPSEQ_MAX_SEGMENTS` | `CONFIG_STRIPSEQ_MAX_SEGMENTS` | 4 | How many segments a strip can hold, from 1 to 255. Each takes 16 bytes in every `Strip`. |
+| `STRIPSEQ_WHITE_CHANNEL` | `CONFIG_STRIPSEQ_WHITE_CHANNEL` | 0 | 1 gives every color and every pixel a [white channel](docs/FEATURES.md#the-white-channel), for RGBW strips such as the SK6812. |
+
+In CMake, set them on the library as `PUBLIC`, so that your code is compiled with the same settings:
 
 ```cmake
 target_compile_definitions(stripseq PUBLIC STRIPSEQ_WHITE_CHANNEL=1)
 ```
 
-`PUBLIC` matters, because the application has to be compiled with the same settings as the library. If it is not, it does not link: the settings are part of every name in the library, so an undefined `stripseq::rgbw_4_segments::Strip::render` means the application asked for the white channel and four segments, and the library was built for something else.
+If the two differ, the program does not link. An undefined `stripseq::rgbw_4_segments::Strip::render` means that your code was built with the white channel and four segments, and the library was not.
 
-## Footprint
+## Footprint and speed
 
-On a 32-bit target, at the default configuration:
-
-| Object | RGB | RGBW | Where it lives |
-| --- | --: | --: | --- |
-| A sequence of two steps | 44 B | 56 B | Flash, when built with `build_const()` |
-| `Sequencer` | 24 B | 24 B | RAM; it refers to its sequence rather than copying it |
-| `Segment` | 16 B | 16 B | Inside the strip, `STRIPSEQ_MAX_SEGMENTS` of them |
-| `Strip` | 76 B | 76 B | RAM; its segments, and where your buffer is |
-| Pixel buffer | 3 B per pixel | 4 B per pixel | Yours |
-
-A sequence is stored at the size its own steps need, 12 bytes for each one or 16 in RGBW. A strip grows by 16 bytes for each slot of `STRIPSEQ_MAX_SEGMENTS`. Nothing runs before `main()`: every table and every `constexpr` sequence is constant-initialised, and a `Strip` can be `constinit` at file scope.
-
-### Flash
-
-The library's code and constants, linked into an application that calls every part of the API, at `-Os` with `--gc-sections`, by GCC 16.2:
-
-| Configuration | Cortex-M0 | Cortex-M4 |
+| | RGB | RGBW |
 | --- | --: | --: |
-| RGB (the default) | 1710 B | 1686 B |
-| RGBW | 1730 B | 1696 B |
+| Code and constants in flash, Cortex-M0 | 1710 B | 1730 B |
+| Code and constants in flash, Cortex-M4 | 1686 B | 1696 B |
+| A sequence of two steps, in flash | 44 B | 56 B |
+| `Sequencer`, in RAM | 24 B | 24 B |
+| `Strip` with room for four segments, in RAM | 76 B | 76 B |
+| The buffer, in RAM | 3 B per pixel | 4 B per pixel |
 
-The white channel costs almost nothing in code. The constants are the 256-byte gamma table and the empty sequence every sequencer refers to until something is loaded. The library has no RAM of its own: all of it is in the objects above.
+The flash figures are for a program that uses the whole API, built with GCC 16.2 at `-Os`. A Cortex-M0 also needs up to 330 B of the compiler's own routines, mostly for division, which many programs link already. The [footprint report](reports/footprint-0.2.0.md) has the details. Nothing but the buffer grows with the length of the strip.
 
-On top of that come the compiler's run-time helpers: 294 B on a Cortex-M0, for the 32-bit division it has no instruction for and the builder's 64-bit duration check, and none at all on a Cortex-M4. The compiler also emits `memcpy` and `memset` for copying and clearing structures, 34 B on a Cortex-M0 and 16 B on a Cortex-M4 from newlib-nano. Nothing in the library divides in 64 bits. Building sequences at run time adds about 200 B for each capacity `SequenceBuilder` is used with; `build_const()` adds nothing. [`tools/footprint/`](tools/footprint/README.md) produces these figures, symbol by symbol, and [`reports/`](reports/) keeps them for each release.
-
-### Time per frame
-
-`Strip::render()` over 60 pixels on the bench board, a Cortex-M7 at 480 MHz with caches on, warm, built at `-Os`:
-
-| Every pixel… | RGB | RGBW |
-| --- | --: | --: |
-| on a hold | 7,918 cycles (16.5 µs) | 8,504 cycles (17.7 µs) |
-| mid-fade | 11,603 cycles (24.2 µs) | 12,889 cycles (26.9 µs) |
-| in a comet's tail, staggered | 12,268 cycles (25.6 µs) | 13,356 cycles (27.8 µs) |
-| mid-fade in a rainbow spread across the strip | 13,402 cycles (27.9 µs) | 14,529 cycles (30.3 µs) |
-| in the last of eight eased fades | 16,640 cycles (34.7 µs) | 17,151 cycles (35.7 µs) |
-| painted twice, a comet over a rainbow | 24,994 cycles (52.1 µs) | 26,955 cycles (56.2 µs) |
-
-That is 130 to 290 cycles a pixel for each segment covering it. At 60 frames a second, the most expensive of these is under 0.4% of this core. A core without a divide instruction or caches will take more. [`samples/frame_cost/`](samples/frame_cost/README.md) measures them.
+Drawing 60 pixels takes tens of microseconds on a Cortex-M7 at 480 MHz. [`samples/frame_cost`](samples/frame_cost/README.md) measures it on any board with the Cortex-M cycle counter, which a Cortex-M0 does not have.
 
 ## Documentation
 
-- **[FEATURES.md](docs/FEATURES.md)** — every feature, with examples, and recipes for the common effects. The test suite compiles and runs its code.
-- **[DESIGN.md](docs/DESIGN.md)** — why the library is shaped the way it is: the lookup-table mechanism, the supporting decisions, the non-goals.
-- **[`samples/strip_demo/`](samples/strip_demo/README.md)** — the library on real hardware under Zephyr, and a staged check of that hardware for when it disagrees with the host.
-- **[`samples/showcase/`](samples/showcase/README.md)** — eleven animations on the same hardware, one per button press, each showing one thing the library does.
-- **[`samples/flame/`](samples/flame/README.md)** — a whole fire on the same hardware, drawn from each pixel's height and the time alone, with no heat array.
-- **[CHANGELOG.md](CHANGELOG.md)** — what changed in each release, and what a new one asks of your code.
-- **[`include/stripseq/`](include/stripseq/)** — the API, with the reason for each declaration beside it.
-- **[`notes/`](notes/README.md)** — guides to the C++, CMake and Zephyr concepts the project leans on, using it as the running example.
+- **[FEATURES.md](docs/FEATURES.md)** - Every feature with examples, then recipes for the common effects
+- **[DESIGN.md](docs/DESIGN.md)** - How the library works, and the reasons behind the design
+- **[`include/stripseq/`](include/stripseq/)** - The API, with the contract of each declaration beside it
+- **[CHANGELOG.md](CHANGELOG.md)** - What changed in each release, and what that asks of your code
+- **[`notes/`](notes/README.md)** - Guides to the C++, CMake and Zephyr concepts the project leans on
+
+The samples are Zephyr applications:
+
+- **[`strip_demo`](samples/strip_demo/README.md)** - A check of a new board and strip, one stage at a time
+- **[`showcase`](samples/showcase/README.md)** - Eleven animations, one for each press of a button
+- **[`flame`](samples/flame/README.md)** - A fire, drawn by a function
+- **[`frame_cost`](samples/frame_cost/README.md)** - What drawing a frame costs, in CPU cycles
 
 ## Building and testing
 
 ```sh
-scripts/build.sh                   # configure and build into ./build
-scripts/test.sh                    # run every test in every variant
-scripts/build.sh gcc && scripts/test.sh gcc   # the same under GCC
-scripts/cross-check.sh             # freestanding Cortex-M4 and M0 builds
-scripts/sample-build.sh            # strip_demo on the bench board; name another sample, -b for another board, --rgb for RGB
-scripts/twister.sh                 # every sample on every board its sample.yaml names
-tools/footprint/footprint.sh       # flash and object sizes, Cortex-M0 and M4
+scripts/build.sh && scripts/test.sh            # the tests, in three configurations
+scripts/build.sh gcc && scripts/test.sh gcc    # the same with GCC
+scripts/cross-check.sh                         # builds for a bare-metal Cortex-M0 and M4
+scripts/twister.sh                             # builds the samples in a Zephyr workspace
 ```
 
-The host suite builds the whole library three times, in RGB, in RGBW and at tight capacities, and runs every test in each. The cross-check compiles the library for bare-metal Cortex-M with only the two headers Zephyr's minimal C++ library provides, and fails if an object calls a run-time helper outside a short allowlist: a soft-float routine, `operator new`, anything from libc beyond the compiler's own `memcpy` and `memset`, or a division the design does not account for. It also fails on anything initialised at run time: an `.init_array` entry or a static's guard variable. CI runs the host suite on gcc and clang, plain and under ASan and UBSan, the cross-check, and every sample on every board and in every configuration its `sample.yaml` names, built by Zephyr's twister with warnings as errors.
+CI runs all of it, the tests with both GCC and Clang, and once more with each under the address and undefined-behavior sanitizers. The scripts run on Linux and macOS, and on Windows under WSL. On macOS `g++` is Apple's Clang, so set `STRIPSEQ_GCC_SUFFIX` to name a real GCC, such as `-16` for Homebrew's `g++-16`.
 
-The scripts are bash and run on Linux and macOS; on Windows, run them under WSL, where flashing and the console also need the ST-LINK attached to WSL with `usbipd`. Each takes a preset from [`CMakePresets.json`](CMakePresets.json), so `cmake --preset` and any IDE that reads presets configure the same trees the scripts do. On macOS `g++` is Apple clang, so the gcc preset needs `STRIPSEQ_GCC_SUFFIX` to name a real GCC — `-16` for Homebrew's `g++-16`. For VS Code, run `scripts/ide-setup.sh` once to write the settings that hold this machine's Zephyr paths, then `scripts/ide-index.sh` after the first builds.
+For VS Code, `scripts/ide-setup.sh` writes the settings that depend on your machine, and `scripts/ide-index.sh` indexes the code after the first builds.
 
-## Licence
+## License
 
-Copyright 2026 Esben Dueholm Nørgaard. Licensed under the [Apache License, Version 2.0](LICENSE), the licence Zephyr itself uses, so a Zephyr application that includes this library takes on no obligations it did not already have.
+Copyright 2026 Esben Dueholm Nørgaard. Licensed under the [Apache License, Version 2.0](LICENSE), the same as Zephyr.
